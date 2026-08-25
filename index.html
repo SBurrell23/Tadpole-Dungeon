@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tadpole Dungeon</title>
+<meta name="description" content="A peer-to-peer multiplayer snake game set in a randomly generated dungeon.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>&#128034;</text></svg>">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<div id="lobby">
+  <div class="lobby-card">
+    <h1>Tadpole&nbsp;Dungeon</h1>
+    <p class="tagline">Eat flies. Grow long. Do not touch anything.</p>
+
+    <label for="name-input">Name your tadpole</label>
+    <input id="name-input" type="text" maxlength="14" placeholder="Wiggles" autocomplete="off" spellcheck="false">
+
+    <label>Pick a colour</label>
+    <div id="swatches"></div>
+
+    <p id="lobby-error"></p>
+    <button id="play-btn" type="button">Enter the Pond</button>
+
+    <ul class="rules">
+      <li><b>Arrows</b> or <b>WASD</b> to steer &mdash; you never stop swimming</li>
+      <li>Flies make you longer &middot; walls, spikes and tails kill you</li>
+      <li>Head-on with another tadpole and you both pop</li>
+      <li>Portals fling you to the far side of the dungeon</li>
+    </ul>
+  </div>
+</div>
+
+<main id="app">
+  <section id="stage-wrap">
+    <canvas id="stage"></canvas>
+    <div id="toast"></div>
+  </section>
+
+  <aside id="side">
+    <header>
+      <h2>Tadpole Dungeon</h2>
+      <div class="statusline">
+        <span id="status">Not connected</span>
+        <span id="role" class="role">&mdash;</span>
+      </div>
+    </header>
+
+    <div class="panel">
+      <div class="map-title">Dungeon</div>
+      <canvas id="minimap"></canvas>
+      <div class="legend">
+        <span><i class="sw fly"></i>fly</span>
+        <span><i class="sw portal"></i>portal</span>
+        <span><i class="sw here"></i>you are here</span>
+      </div>
+    </div>
+
+    <div class="panel readouts">
+      <div><span class="k">Length</span><span id="len-readout" class="v">4</span></div>
+      <div><span class="k">Score</span><span id="score-readout" class="v">0</span></div>
+    </div>
+
+    <div class="panel grow">
+      <div class="map-title">Leaderboard</div>
+      <table id="board">
+        <thead><tr><th>Tadpole</th><th class="num">Len</th><th class="num">Pond</th><th class="num">Score</th></tr></thead>
+        <tbody id="board-body"><tr><td colspan="4" class="empty">no tadpoles yet</td></tr></tbody>
+      </table>
+      <p class="scorenote">Score = 50 per fly eaten + 1 per second alive, kept across deaths.</p>
+    </div>
+
+    <div class="dpad">
+      <button data-dir="n" type="button">&#9650;</button>
+      <div>
+        <button data-dir="w" type="button">&#9664;</button>
+        <button data-dir="s" type="button">&#9660;</button>
+        <button data-dir="e" type="button">&#9654;</button>
+      </div>
+    </div>
+  </aside>
+</main>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,276 @@
+import {
+  ROOM_W, ROOM_H, FLY_COUNT, START_LEN, RESPAWN_MS, GROWTH_POINTS
+} from './config.js';
+import {
+  generateDungeon, DIR_VEC, DIR_LIST, OPP, T_WALL, T_OBST, T_PORTAL
+} from './map.js';
+
+const key = (g) => g.r + ',' + g.x + ',' + g.y;
+
+/**
+ * The whole game world. Only the host ever calls step(); clients build one of
+ * these purely to hold the dungeon (rebuilt from the seed) for rendering.
+ */
+export class Game {
+  constructor(seed) {
+    this.snakes = new Map();
+    this.reset(seed);
+  }
+
+  reset(seed) {
+    this.seed = seed >>> 0;
+    this.dungeon = generateDungeon(this.seed);
+    this.tick = 0;
+    this.flies = [];
+    const now = Date.now();
+    for (const s of this.snakes.values()) {
+      s.bank = 0;
+      s.deaths = 0;
+      s.alive = false;
+      s.segs = [];
+      s.deadUntil = now;
+    }
+    this.topUpFlies();
+  }
+
+  /**
+   * Idempotent: clients re-send their join as a heartbeat, so a repeat call
+   * must not hand them a free respawn or let them restate their bank.
+   */
+  addPlayer(id, name, color, bank = 0) {
+    let s = this.snakes.get(id);
+    if (s) {
+      s.name = name;
+      s.color = color;
+      return s;
+    }
+    s = {
+      id, name, color,
+      segs: [], dir: 'e', pendingDir: null,
+      len: START_LEN, alive: false,
+      bank: Math.max(0, bank),
+      deaths: 0,
+      spawnAt: Date.now(), deadUntil: 0
+    };
+    this.snakes.set(id, s);
+    this.spawn(s, Date.now());
+    return s;
+  }
+
+  removePlayer(id) {
+    this.snakes.delete(id);
+  }
+
+  setDir(id, dir) {
+    const s = this.snakes.get(id);
+    if (!s || !s.alive || !DIR_LIST.includes(dir)) return;
+    if (dir === OPP[s.dir]) return; // no reversing into your own neck
+    s.pendingDir = dir;
+  }
+
+  runScore(s, now) {
+    const grown = Math.max(0, s.len - START_LEN);
+    const secs = Math.max(0, Math.floor((now - s.spawnAt) / 1000));
+    return grown * GROWTH_POINTS + secs;
+  }
+
+  totalScore(s, now) {
+    return s.bank + (s.alive ? this.runScore(s, now) : 0);
+  }
+
+  occupied() {
+    const set = new Set();
+    for (const s of this.snakes.values()) {
+      if (!s.alive) continue;
+      for (const g of s.segs) set.add(key(g));
+    }
+    for (const f of this.flies) set.add(key(f));
+    return set;
+  }
+
+  randomFreeTile(occ) {
+    const rooms = this.dungeon.roomList;
+    if (!rooms.length) return null;
+    for (let i = 0; i < 500; i++) {
+      const room = rooms[(Math.random() * rooms.length) | 0];
+      const x = 2 + ((Math.random() * (ROOM_W - 4)) | 0);
+      const y = 2 + ((Math.random() * (ROOM_H - 4)) | 0);
+      if (room.tiles[y * ROOM_W + x] !== 0) continue;
+      const g = { r: room.index, x, y };
+      if (occ && occ.has(key(g))) continue;
+      return g;
+    }
+    return null;
+  }
+
+  spawnFly() {
+    const g = this.randomFreeTile(this.occupied());
+    if (!g) return false;
+    this.flies.push(g);
+    return true;
+  }
+
+  /** Hold the map at exactly FLY_COUNT flies. */
+  topUpFlies() {
+    while (this.flies.length > FLY_COUNT) this.flies.pop();
+    while (this.flies.length < FLY_COUNT) {
+      if (!this.spawnFly()) break;
+    }
+  }
+
+  spawn(s, now) {
+    const occ = this.occupied();
+    let placed = null;
+    let dir = 'e';
+    for (let attempt = 0; attempt < 300 && !placed; attempt++) {
+      const head = this.randomFreeTile(occ);
+      if (!head) break;
+      dir = DIR_LIST[(Math.random() * 4) | 0];
+      const back = DIR_VEC[OPP[dir]];
+      const segs = [head];
+      let ok = true;
+      // Body trails behind the head...
+      for (let i = 1; i < START_LEN; i++) {
+        const g = { r: head.r, x: head.x + back.dx * i, y: head.y + back.dy * i };
+        if (this.dungeon.tile(g.r, g.x, g.y) !== 0 || occ.has(key(g))) { ok = false; break; }
+        segs.push(g);
+      }
+      // ...and there has to be clear water ahead to get moving.
+      const fwd = DIR_VEC[dir];
+      for (let i = 1; i <= 3 && ok; i++) {
+        const t = this.dungeon.tile(head.r, head.x + fwd.dx * i, head.y + fwd.dy * i);
+        if (t === T_WALL || t === T_OBST) ok = false;
+      }
+      if (ok) placed = segs;
+    }
+    if (!placed) { s.deadUntil = now + 500; return; } // pond is packed, retry soon
+    s.segs = placed;
+    s.dir = dir;
+    s.pendingDir = null;
+    s.len = START_LEN;
+    s.alive = true;
+    s.spawnAt = now;
+  }
+
+  kill(s, now) {
+    if (!s || !s.alive) return;
+    s.bank += this.runScore(s, now);
+    s.alive = false;
+    s.segs = [];
+    s.deaths++;
+    s.deadUntil = now + RESPAWN_MS;
+  }
+
+  /** Where the head lands next tick, or null if that step is fatal. */
+  advance(s) {
+    const v = DIR_VEC[s.dir];
+    const head = s.segs[0];
+    let nr = head.r;
+    let nx = head.x + v.dx;
+    let ny = head.y + v.dy;
+
+    if (nx < 0 || ny < 0 || nx >= ROOM_W || ny >= ROOM_H) {
+      const nb = this.dungeon.neighbor(head.r, s.dir);
+      if (nb == null) return null; // stepped through a sealed wall
+      nr = nb;
+      if (nx < 0) nx = ROOM_W - 1; else if (nx >= ROOM_W) nx = 0;
+      if (ny < 0) ny = ROOM_H - 1; else if (ny >= ROOM_H) ny = 0;
+    }
+
+    const t = this.dungeon.tile(nr, nx, ny);
+    if (t === T_WALL || t === T_OBST) return null;
+    if (t === T_PORTAL) {
+      const exit = this.dungeon.portalAt(nr, nx, ny);
+      if (exit) return { r: exit.r, x: exit.x, y: exit.y };
+    }
+    return { r: nr, x: nx, y: ny };
+  }
+
+  step(now) {
+    this.tick++;
+    const doomed = new Set();
+    const heads = new Map();
+
+    for (const s of this.snakes.values()) {
+      if (!s.alive) continue;
+      if (s.pendingDir && s.pendingDir !== OPP[s.dir]) s.dir = s.pendingDir;
+      s.pendingDir = null;
+      const h = this.advance(s);
+      if (!h) doomed.add(s.id);
+      else heads.set(s.id, h);
+    }
+
+    for (const s of this.snakes.values()) {
+      if (!s.alive || doomed.has(s.id)) continue;
+      const h = heads.get(s.id);
+      const fi = this.flies.findIndex((f) => f.r === h.r && f.x === h.x && f.y === h.y);
+      if (fi >= 0) {
+        this.flies.splice(fi, 1);
+        s.len++;
+        this.spawnFly();
+      }
+      s.segs.unshift(h);
+      while (s.segs.length > s.len) s.segs.pop();
+    }
+
+    // Everything moved simultaneously, so collisions resolve on the new board:
+    // head-on hits kill both tadpoles, and any tail (yours included) is fatal.
+    const occ = new Map();
+    for (const s of this.snakes.values()) {
+      if (!s.alive || doomed.has(s.id)) continue;
+      for (let i = 0; i < s.segs.length; i++) {
+        const k = key(s.segs[i]);
+        let list = occ.get(k);
+        if (!list) { list = []; occ.set(k, list); }
+        list.push({ id: s.id, i });
+      }
+    }
+    for (const s of this.snakes.values()) {
+      if (!s.alive || doomed.has(s.id)) continue;
+      const list = occ.get(key(s.segs[0])) || [];
+      if (list.some((e) => e.id !== s.id || e.i > 0)) doomed.add(s.id);
+    }
+
+    for (const id of doomed) this.kill(this.snakes.get(id), now);
+    for (const s of this.snakes.values()) {
+      if (!s.alive && now >= s.deadUntil) this.spawn(s, now);
+    }
+    this.topUpFlies();
+  }
+
+  /** Compact wire format: segments flattened into a plain number array. */
+  serialize(now, hostId) {
+    const snakes = [];
+    for (const s of this.snakes.values()) {
+      const sg = new Array(s.segs.length * 3);
+      for (let i = 0; i < s.segs.length; i++) {
+        sg[i * 3] = s.segs[i].r;
+        sg[i * 3 + 1] = s.segs[i].x;
+        sg[i * 3 + 2] = s.segs[i].y;
+      }
+      snakes.push({
+        id: s.id, n: s.name, c: s.color, sg,
+        d: s.dir, a: s.alive, l: s.len,
+        sc: this.totalScore(s, now),
+        tp: s.alive ? now - s.spawnAt : 0,
+        dt: s.deaths
+      });
+    }
+    const flies = this.flies.map((f) => [f.r, f.x, f.y]);
+    return { t: 'state', tick: this.tick, seed: this.seed, host: hostId, snakes, flies };
+  }
+}
+
+/** Turn wire snakes back into something the renderer likes. */
+export function inflate(state) {
+  return state.snakes.map((s) => {
+    const segs = [];
+    for (let i = 0; i < s.sg.length; i += 3) {
+      segs.push({ r: s.sg[i], x: s.sg[i + 1], y: s.sg[i + 2] });
+    }
+    return {
+      id: s.id, name: s.n, color: s.c, dir: s.d, alive: s.a,
+      len: s.l, score: s.sc, timeInPond: s.tp, deaths: s.dt, segs
+    };
+  });
+}
