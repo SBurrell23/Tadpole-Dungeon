@@ -19,9 +19,14 @@ export const DIR_VEC = {
 };
 export const OPP = { n: 's', s: 'n', e: 'w', w: 'e' };
 
-// Sage and cream: the two lightest notes in the palette, so a portal reads as
-// a way out without stealing the lantern amber reserved for flies.
-export const PORTAL_COLORS = ['#7FB08A', '#E8DCC0', '#8FC9BE', '#A8C46A'];
+/*
+ * Portal pairs are told apart at a glance, so these are picked for maximum
+ * separation from each other: cyan against violet, then rose against lime.
+ * All four are hues the pond itself never uses, which is what makes a portal
+ * read as a way out rather than as scenery — and none of them is the lantern
+ * amber reserved for flies.
+ */
+export const PORTAL_COLORS = ['#4FD6E8', '#C77DE8', '#FF7BA8', '#B8E04F'];
 
 // Doorways sit mid-wall, and portals sit dead centre of their room.
 export const DOOR_CENTER = Math.floor((DOOR_MIN + DOOR_MAX) / 2);

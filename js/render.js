@@ -1,11 +1,62 @@
 import { ROOM_W, ROOM_H, GRID_W, GRID_H, DEATH_ANIM_MS } from './config.js';
 import { T_WALL, T_OBST, T_PORTAL, DIR_VEC } from './map.js';
 
-/** Stable per-tile jitter, so rocks do not shimmer between frames. */
-function tileNoise(r, x, y) {
-  let h = (r * 73856093) ^ (x * 19349663) ^ (y * 83492791);
+/**
+ * Stable per-tile jitter, so rocks do not shimmer between frames. `salt` pulls
+ * a different value for the same tile, which is what lets one rock have its
+ * own vertex count, rotation and silhouette.
+ */
+function tileNoise(r, x, y, salt = 0) {
+  let h = (r * 73856093) ^ (x * 19349663) ^ (y * 83492791) ^ ((salt + 1) * 2654435761);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+const ROCK_TONES = ['#3c6058', '#35564f', '#446a60', '#2f4f49'];
+
+/** One rock: an irregular lump whose shape is fixed by its tile coordinates. */
+function drawRock(ctx, roomIndex, x, y, ts, px, py) {
+  const rnd = (salt) => tileNoise(roomIndex, x, y, salt);
+  const cx = px(x) + ts / 2;
+  const cy = py(y) + ts / 2;
+
+  const sides = 5 + Math.floor(rnd(0) * 4);      // 5..8 corners
+  const spin = rnd(1) * Math.PI * 2;
+  const squash = 0.78 + rnd(2) * 0.34;           // some lie flat, some stand up
+  const bulk = 0.30 + rnd(3) * 0.09;
+
+  ctx.fillStyle = ROCK_TONES[Math.floor(rnd(4) * ROCK_TONES.length)];
+  ctx.beginPath();
+  for (let i = 0; i < sides; i++) {
+    // jitter the angle as well as the radius, so corners are not evenly spaced
+    const a = spin + (Math.PI * 2 * (i + (rnd(20 + i) - 0.5) * 0.45)) / sides;
+    const rr = ts * (bulk + rnd(40 + i) * 0.13);
+    const vx = cx + Math.cos(a) * rr;
+    const vy = cy + Math.sin(a) * rr * squash;
+    if (i === 0) ctx.moveTo(vx, vy); else ctx.lineTo(vx, vy);
+  }
+  ctx.closePath();
+  ctx.fill();
+
+  // a damp highlight, offset differently on each rock
+  ctx.fillStyle = 'rgba(232,220,192,0.11)';
+  ctx.beginPath();
+  ctx.ellipse(
+    cx + (rnd(5) - 0.6) * ts * 0.2, cy - ts * (0.10 + rnd(6) * 0.12),
+    ts * (0.11 + rnd(7) * 0.08), ts * (0.06 + rnd(8) * 0.05),
+    rnd(9) * Math.PI, 0, Math.PI * 2
+  );
+  ctx.fill();
+
+  // the X stays put: it is what marks the rock as lethal
+  ctx.strokeStyle = 'rgba(181,96,63,0.95)';
+  ctx.lineWidth = Math.max(1, ts * 0.11);
+  ctx.beginPath();
+  ctx.moveTo(cx - ts * 0.18, cy - ts * 0.18);
+  ctx.lineTo(cx + ts * 0.18, cy + ts * 0.18);
+  ctx.moveTo(cx + ts * 0.18, cy - ts * 0.18);
+  ctx.lineTo(cx - ts * 0.18, cy + ts * 0.18);
+  ctx.stroke();
 }
 
 /** Five-pointed star, used for flies on the minimap. */
@@ -191,31 +242,7 @@ export function drawRoom(ctx, canvas, dungeon, roomIndex, snakes, flies, myId, n
         ctx.fillStyle = 'rgba(7,22,26,0.30)';
         ctx.fillRect(px(x), py(y) + ts - Math.max(1, ts * 0.14), ts, Math.max(1, ts * 0.14));
       } else if (t === T_OBST) {
-        // a mossy rock, still marked with an X so it reads as lethal
-        const n = tileNoise(roomIndex, x, y);
-        const cx = px(x) + ts / 2;
-        const cy = py(y) + ts / 2;
-        ctx.fillStyle = n > 0.5 ? '#3c6058' : '#35564f';
-        ctx.beginPath();
-        ctx.moveTo(cx - ts * (0.40 + n * 0.06), cy + ts * 0.34);
-        ctx.lineTo(cx - ts * 0.30, cy - ts * (0.24 + n * 0.10));
-        ctx.lineTo(cx + ts * (0.10 + n * 0.12), cy - ts * 0.38);
-        ctx.lineTo(cx + ts * 0.40, cy - ts * 0.02);
-        ctx.lineTo(cx + ts * 0.28, cy + ts * 0.36);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = 'rgba(232,220,192,0.11)';   // damp highlight
-        ctx.beginPath();
-        ctx.ellipse(cx - ts * 0.10, cy - ts * 0.16, ts * 0.16, ts * 0.09, -0.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(181,96,63,0.95)';
-        ctx.lineWidth = Math.max(1, ts * 0.11);
-        ctx.beginPath();
-        ctx.moveTo(cx - ts * 0.18, cy - ts * 0.18);
-        ctx.lineTo(cx + ts * 0.18, cy + ts * 0.18);
-        ctx.moveTo(cx + ts * 0.18, cy - ts * 0.18);
-        ctx.lineTo(cx - ts * 0.18, cy + ts * 0.18);
-        ctx.stroke();
+        drawRock(ctx, roomIndex, x, y, ts, px, py);
       }
     }
   }

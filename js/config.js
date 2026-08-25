@@ -46,12 +46,12 @@ export const GROWTH_POINTS = 50;  // per fly eaten
 export const KILL_POINTS = 300;   // for killing another tadpole with your tail
 
 /*
- * Tadpole colours, kept inside the "Silt & Lantern" world: muted and earthy
- * rather than neon. Deliberately NOT the exact lantern amber (#D98E4A) — that
- * is reserved for flies and actions, so a tadpole can never be mistaken for
- * something you are meant to chase.
+ * Tadpole colours: bright enough to pop off the dark water and spread right
+ * around the wheel so a crowded pond stays readable. None of them is the exact
+ * lantern amber (#D98E4A) that flies wear.
  */
 export const COLORS = [
-  '#7FB08A', '#E8DCC0', '#D9A05C', '#5E9A8E',
-  '#C4736B', '#A8C46A', '#8FC9BE', '#C9A227'
+  '#FF6B6B', '#FF8A3D', '#F2C744', '#B8E04F',
+  '#6BE04F', '#3FE0A0', '#2FD9C4', '#4FC3F7',
+  '#7C9CFF', '#B57BEA', '#F06BC8', '#F2EFE4'
 ];
