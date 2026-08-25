@@ -320,8 +320,13 @@ function resize() {
   canvas.style.width = size + 'px';
   canvas.style.height = size + 'px';
 
-  const mrect = mini.parentElement.getBoundingClientRect();
-  const msize = Math.max(120, Math.min(mrect.width - 24, 190));
+  // The map fills the width of its card, bounded by the height the rail has
+  // left over, so it stays square and never pushes the legend off the panel.
+  const panel = mini.parentElement;
+  const pstyle = getComputedStyle(panel);
+  const inner = panel.clientWidth - parseFloat(pstyle.paddingLeft) - parseFloat(pstyle.paddingRight);
+  const railH = $('#right-rail').getBoundingClientRect().height;
+  const msize = Math.max(120, Math.min(inner, railH - 96));
   mini.width = Math.floor(msize * dpr);
   mini.height = Math.floor(msize * dpr);
   mini.style.width = msize + 'px';

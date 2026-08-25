@@ -36,7 +36,7 @@
 </div>
 
 <main id="app">
-  <!-- left: identity and standings -->
+  <!-- left: identity, standings, readouts and audio -->
   <aside id="left-rail">
     <header>
       <h1 class="brand">Tadpole<br>Dungeon</h1>
@@ -56,26 +56,6 @@
       </div>
       <p class="scorenote">50 per fly &middot; 1 per second alive &middot; 300 per tail kill. Death resets you to zero.</p>
     </div>
-  </aside>
-
-  <!-- centre: the pond -->
-  <section id="stage-wrap">
-    <canvas id="stage"></canvas>
-    <div id="toast"></div>
-  </section>
-
-  <!-- right: map, readouts, audio -->
-  <aside id="right-rail">
-    <div class="panel">
-      <div class="card-title">Dungeon</div>
-      <canvas id="minimap"></canvas>
-      <div class="legend">
-        <span><svg viewBox="0 0 20 20" class="ico"><polygon id="lg-star" points="10,1 12.2,7.2 18.8,7.2 13.5,11.2 15.5,17.6 10,13.7 4.5,17.6 6.5,11.2 1.2,7.2 7.8,7.2" fill="#f7f3a0"/></svg>fly</span>
-        <span><svg viewBox="0 0 20 20" class="ico"><path id="lg-portal-a" d="" fill="none" stroke-width="2" stroke-linecap="round"/></svg>portal A</span>
-        <span><svg viewBox="0 0 20 20" class="ico"><path id="lg-portal-b" d="" fill="none" stroke-width="2" stroke-linecap="round"/></svg>portal B</span>
-        <span><i class="sw here"></i>you are here</span>
-      </div>
-    </div>
 
     <div class="panel readouts">
       <div><span class="k">Length</span><span id="len-readout" class="v">4</span></div>
@@ -92,6 +72,27 @@
         <span class="slider-label">Effects<span id="fx-val" class="slider-val">60%</span></span>
         <input id="fx-vol" type="range" min="0" max="100" value="60">
       </label>
+    </div>
+
+  </aside>
+
+  <!-- centre: the pond -->
+  <section id="stage-wrap">
+    <canvas id="stage"></canvas>
+    <div id="toast"></div>
+  </section>
+
+  <!-- right: the dungeon map, given room to breathe -->
+  <aside id="right-rail">
+    <div class="panel">
+      <div class="card-title">Dungeon</div>
+      <canvas id="minimap"></canvas>
+      <div class="legend">
+        <span><svg viewBox="0 0 20 20" class="ico"><polygon id="lg-star" points="10,1 12.2,7.2 18.8,7.2 13.5,11.2 15.5,17.6 10,13.7 4.5,17.6 6.5,11.2 1.2,7.2 7.8,7.2" fill="#f7f3a0"/></svg>fly</span>
+        <span><svg viewBox="0 0 20 20" class="ico"><path id="lg-portal-a" d="" fill="none" stroke-width="2" stroke-linecap="round"/></svg>portal A</span>
+        <span><svg viewBox="0 0 20 20" class="ico"><path id="lg-portal-b" d="" fill="none" stroke-width="2" stroke-linecap="round"/></svg>portal B</span>
+        <span><i class="sw here"></i>you are here</span>
+      </div>
     </div>
 
     <div class="dpad">
