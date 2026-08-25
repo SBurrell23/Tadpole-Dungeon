@@ -1,5 +1,6 @@
 import {
-  ROOM_W, ROOM_H, FLY_COUNT, START_LEN, RESPAWN_MS, GROWTH_POINTS, KILL_POINTS
+  ROOM_W, ROOM_H, FLY_COUNT, START_LEN, RESPAWN_MS, GROWTH_POINTS, KILL_POINTS,
+  SPAWN_CLEARANCE
 } from './config.js';
 import {
   generateDungeon, DIR_VEC, DIR_LIST, OPP, T_WALL, T_OBST, T_PORTAL
@@ -19,6 +20,7 @@ export class Game {
 
   reset(seed) {
     this.seed = seed >>> 0;
+    this._reserved = new Set();
     this.dungeon = generateDungeon(this.seed);
     this.tick = 0;
     this.flies = [];
@@ -116,34 +118,59 @@ export class Game {
     }
   }
 
-  spawn(s, now) {
-    const occ = this.occupied();
-    let placed = null;
-    let dir = 'e';
-    for (let attempt = 0; attempt < 300 && !placed; attempt++) {
+  /**
+   * Look for somewhere to drop a tadpole: room for its body behind it and
+   * `clearance` empty tiles straight ahead, free of rock, wall and everybody
+   * else. Returns null if nowhere suitable turned up.
+   */
+  _findSpawn(occ, clearance) {
+    for (let attempt = 0; attempt < 400; attempt++) {
       const head = this.randomFreeTile(occ);
-      if (!head) break;
-      dir = DIR_LIST[(Math.random() * 4) | 0];
+      if (!head) return null;
+      const dir = DIR_LIST[(Math.random() * 4) | 0];
       const back = DIR_VEC[OPP[dir]];
       const segs = [head];
       let ok = true;
-      // Body trails behind the head...
+
       for (let i = 1; i < START_LEN; i++) {
         const g = { r: head.r, x: head.x + back.dx * i, y: head.y + back.dy * i };
         if (this.dungeon.tile(g.r, g.x, g.y) !== 0 || occ.has(key(g))) { ok = false; break; }
         segs.push(g);
       }
-      // ...and there has to be clear water ahead to get moving.
+
+      // tile() reports out-of-room as wall, so this also keeps the run inside
       const fwd = DIR_VEC[dir];
-      for (let i = 1; i <= 3 && ok; i++) {
-        const t = this.dungeon.tile(head.r, head.x + fwd.dx * i, head.y + fwd.dy * i);
-        if (t === T_WALL || t === T_OBST) ok = false;
+      for (let i = 1; i <= clearance && ok; i++) {
+        const g = { r: head.r, x: head.x + fwd.dx * i, y: head.y + fwd.dy * i };
+        const t = this.dungeon.tile(g.r, g.x, g.y);
+        if (t === T_WALL || t === T_OBST || occ.has(key(g))) ok = false;
       }
-      if (ok) placed = segs;
+      if (ok) return { segs, dir };
     }
-    if (!placed) { s.deadUntil = now + 500; return; } // pond is packed, retry soon
-    s.segs = placed;
-    s.dir = dir;
+    return null;
+  }
+
+  /**
+   * Spawns claim their body *and* the clear run in front of them until the
+   * next tick, so two tadpoles appearing at the same moment — respawning
+   * together or joining together — cannot land in each other's way.
+   */
+  spawn(s, now) {
+    const occ = this.occupied();
+    for (const k of this._reserved) occ.add(k);
+    // Full clearance is the goal; a cramped pond falls back to something
+    // smaller rather than leaving somebody dead forever.
+    const placed = this._findSpawn(occ, SPAWN_CLEARANCE)
+      || this._findSpawn(occ, Math.floor(SPAWN_CLEARANCE / 3));
+    if (!placed) { s.deadUntil = now + 500; return; }
+    for (const g of placed.segs) this._reserved.add(key(g));
+    const fwd = DIR_VEC[placed.dir];
+    const head = placed.segs[0];
+    for (let i = 1; i <= SPAWN_CLEARANCE; i++) {
+      this._reserved.add(key({ r: head.r, x: head.x + fwd.dx * i, y: head.y + fwd.dy * i }));
+    }
+    s.segs = placed.segs;
+    s.dir = placed.dir;
     s.pendingDir = null;
     s.len = START_LEN;
     s.alive = true;
@@ -186,6 +213,7 @@ export class Game {
 
   step(now) {
     this.tick++;
+    this._reserved.clear(); // last tick's spawn corridors are free again
     const doomed = new Set();
     const heads = new Map();
 

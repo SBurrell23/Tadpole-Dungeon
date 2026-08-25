@@ -18,7 +18,9 @@ You are a tadpole that never stops swimming. Steer with the **arrow keys** or
 - Somebody swimming into *your* tail is worth **300 points**.
 - **Portals** come in two pairs per map and fling you to the far side of the
   dungeon. The minimap marks their rooms with a swirl in the pair's colour.
-- Death wipes your score. You respawn a few seconds later starting from zero.
+- Death wipes your score, with a pop you can see from across the room. You
+  respawn a few seconds later starting from zero, always with at least 15 clear
+  tiles ahead of you so you never appear facing a rock.
 
 The dungeon is a lattice of rooms with gaps in it, dug fresh every time a new
 host takes over. Every room that exists is reachable from every other one, and

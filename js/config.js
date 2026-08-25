@@ -33,6 +33,10 @@ export const FLY_COUNT = 3;      // flies alive on the map at any time
 export const PORTAL_PAIRS = 2;   // 2 sets of portals per map
 export const START_LEN = 4;
 export const RESPAWN_MS = 2500;
+// Clear tiles a fresh tadpole must have straight ahead of it, so nobody
+// spawns with a wall or a rock already in their face.
+export const SPAWN_CLEARANCE = 15;
+export const DEATH_ANIM_MS = 850;
 
 // Score is per-life: it resets to zero the moment you die.
 export const GROWTH_POINTS = 50;  // per fly eaten

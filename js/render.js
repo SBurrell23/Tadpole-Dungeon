@@ -1,4 +1,4 @@
-import { ROOM_W, ROOM_H, GRID_W, GRID_H } from './config.js';
+import { ROOM_W, ROOM_H, GRID_W, GRID_H, DEATH_ANIM_MS } from './config.js';
 import { T_WALL, T_OBST, T_PORTAL, DIR_VEC } from './map.js';
 
 /** Stable per-tile jitter, so rocks do not shimmer between frames. */
@@ -34,32 +34,34 @@ export function swirlPath(ctx, cx, cy, radius, turns = 1.6, phase = 0) {
 }
 
 /**
- * One tadpole as a single continuous teardrop: circles at each segment joined
- * by tapering quads, all filled as one path so there are no visible seams.
+ * The tapering teardrop body: circles at each segment joined by tapering
+ * quads. Each blob is filled on its own because one combined path would let
+ * the quads and the circles cancel out under the nonzero winding rule, which
+ * punches holes in the body. Opaque same-colour fills union seamlessly.
+ *
+ * `scale` shrinks the whole shape, which is what makes a death dissolve.
  */
-function drawTadpole(ctx, s, roomIndex, ts, px, py) {
-  const n = s.segs.length;
-  const radius = (i) => (ts * 0.5) * (1 - (i / Math.max(1, n)) * 0.62);
+function drawBody(ctx, segs, roomIndex, ts, px, py, color, scale = 1) {
+  const n = segs.length;
+  const radius = (i) => (ts * 0.5) * (1 - (i / Math.max(1, n)) * 0.62) * scale;
   const cx = (seg) => px(seg.x) + ts / 2;
   const cy = (seg) => py(seg.y) + ts / 2;
 
-  // Each blob is filled on its own: one combined path would let the quads and
-  // the circles cancel each other out under the nonzero winding rule, which
-  // punches holes in the body. Opaque same-colour fills union seamlessly.
-  ctx.fillStyle = s.color;
+  ctx.fillStyle = color;
   for (let i = 0; i < n; i++) {
-    const seg = s.segs[i];
+    const seg = segs[i];
     if (seg.r !== roomIndex) continue;
     const x = cx(seg);
     const y = cy(seg);
     const r1 = radius(i);
+    if (r1 <= 0.3) continue;
     ctx.beginPath();
     ctx.arc(x, y, r1, 0, Math.PI * 2);
     ctx.fill();
 
     // Bridge to the next segment, but only when it is genuinely adjacent —
     // after a portal jump consecutive segments are rooms apart.
-    const nxt = s.segs[i + 1];
+    const nxt = segs[i + 1];
     if (!nxt || nxt.r !== roomIndex) continue;
     if (Math.abs(nxt.x - seg.x) + Math.abs(nxt.y - seg.y) !== 1) continue;
     const x2 = cx(nxt);
@@ -78,11 +80,16 @@ function drawTadpole(ctx, s, roomIndex, ts, px, py) {
     ctx.closePath();
     ctx.fill();
   }
+}
+
+/** A living tadpole: the body, plus the face and name that mark its head. */
+function drawTadpole(ctx, s, roomIndex, ts, px, py) {
+  drawBody(ctx, s.segs, roomIndex, ts, px, py, s.color);
 
   const head = s.segs[0];
   if (!head || head.r !== roomIndex) return;
-  const hx = cx(head);
-  const hy = cy(head);
+  const hx = px(head.x) + ts / 2;
+  const hy = py(head.y) + ts / 2;
 
   // a soft sheen so the head reads as the front of the shape
   ctx.fillStyle = 'rgba(255,255,255,0.22)';
@@ -105,8 +112,45 @@ function drawTadpole(ctx, s, roomIndex, ts, px, py) {
   ctx.textAlign = 'left';
 }
 
+/**
+ * A tadpole popping: the body dissolves, a shock ring spreads from the head
+ * and a burst of specks scatters. The host wipes the segments the instant
+ * somebody dies, so the effect carries its own copy of them.
+ */
+function drawDeath(ctx, fx, ts, px, py, now) {
+  const t = Math.min(1, (now - fx.start) / DEATH_ANIM_MS);
+  const ease = 1 - (1 - t) * (1 - t);
+  const hx = px(fx.head.x) + ts / 2;
+  const hy = py(fx.head.y) + ts / 2;
+
+  // the body fading and shrinking away, still recognisably a tadpole
+  ctx.globalAlpha = (1 - t) * 0.8;
+  drawBody(ctx, fx.segs, fx.room, ts, px, py, fx.color, 1 - ease * 0.8);
+
+  // shock ring
+  ctx.globalAlpha = (1 - t) * 0.85;
+  ctx.strokeStyle = fx.color;
+  ctx.lineWidth = Math.max(1.5, ts * 0.2 * (1 - t));
+  ctx.beginPath();
+  ctx.arc(hx, hy, ts * (0.4 + ease * 2.4), 0, Math.PI * 2);
+  ctx.stroke();
+
+  // scattering specks
+  for (const p of fx.parts) {
+    const life = t / p.life;
+    if (life >= 1) continue;
+    const d = ease * p.speed * ts;
+    ctx.globalAlpha = 1 - life;
+    ctx.fillStyle = p.pale ? '#e4f8f2' : fx.color;
+    ctx.beginPath();
+    ctx.arc(hx + Math.cos(p.angle) * d, hy + Math.sin(p.angle) * d, ts * 0.17 * (1 - life * 0.65), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
 /** Draw the one room the local tadpole is currently swimming in. */
-export function drawRoom(ctx, canvas, dungeon, roomIndex, snakes, flies, myId, now) {
+export function drawRoom(ctx, canvas, dungeon, roomIndex, snakes, flies, myId, now, effects = []) {
   const w = canvas.width;
   const h = canvas.height;
   ctx.clearRect(0, 0, w, h);
@@ -223,6 +267,25 @@ export function drawRoom(ctx, canvas, dungeon, roomIndex, snakes, flies, myId, n
     if (!s.alive || !s.segs.length) continue;
     if (!s.segs.some((seg) => seg.r === roomIndex)) continue;
     drawTadpole(ctx, s, roomIndex, ts, px, py);
+  }
+
+  let mine = null;
+  for (const fx of effects) {
+    if (fx.room !== roomIndex) continue;
+    drawDeath(ctx, fx, ts, px, py, now);
+    if (fx.mine) mine = fx;
+  }
+
+  // your own death also washes the pond red, so it is impossible to miss
+  if (mine) {
+    const t = Math.min(1, (now - mine.start) / DEATH_ANIM_MS);
+    const cx = ox + (ts * ROOM_W) / 2;
+    const cy = oy + (ts * ROOM_H) / 2;
+    const g = ctx.createRadialGradient(cx, cy, ts * 4, cx, cy, ts * ROOM_W * 0.75);
+    g.addColorStop(0, 'rgba(255,60,80,0)');
+    g.addColorStop(1, `rgba(255,60,80,${(1 - t) * 0.5})`);
+    ctx.fillStyle = g;
+    ctx.fillRect(ox, oy, ts * ROOM_W, ts * ROOM_H);
   }
   return { ts, ox, oy };
 }

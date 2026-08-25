@@ -1,4 +1,4 @@
-import { TICK_MS, COLORS, HOST_ID, START_LEN } from './config.js';
+import { TICK_MS, COLORS, HOST_ID, START_LEN, DEATH_ANIM_MS } from './config.js';
 import { Game, inflate } from './game.js';
 import { generateDungeon, PORTAL_COLORS, T_PORTAL } from './map.js';
 import { Net } from './net.js';
@@ -112,8 +112,36 @@ let hostId = HOST_ID;
 let viewRoom = null;
 let tickTimer = null;
 let toastUntil = 0;
+let deathFx = [];  // short-lived pop animations, drawn over the room
 // last frame of our own tadpole, for working out which sound to play
 let prevSelf = { alive: false, len: START_LEN, kills: 0, head: null };
+
+/**
+ * Somebody just died. The host has already wiped their segments, so the
+ * animation keeps its own copy of where the body was a moment ago.
+ */
+function addDeathFx(gone) {
+  if (!gone.segs.length) return;
+  const parts = [];
+  const count = 18;
+  for (let i = 0; i < count; i++) {
+    parts.push({
+      angle: (Math.PI * 2 * i) / count + Math.random() * 0.5,
+      speed: 1.5 + Math.random() * 2.6,
+      life: 0.55 + Math.random() * 0.45,
+      pale: Math.random() < 0.35
+    });
+  }
+  deathFx.push({
+    room: gone.segs[0].r,
+    head: gone.segs[0],
+    segs: gone.segs.slice(0, 30),
+    color: gone.color,
+    mine: gone.id === myId,
+    start: performance.now(),
+    parts
+  });
+}
 
 function showToast(text, ms = 1800) {
   toast.textContent = text;
@@ -196,7 +224,12 @@ function applyState(state) {
   }
   latest = state;
   hostId = state.host;
+  const before = new Map(snakes.map((s) => [s.id, s]));
   snakes = inflate(state);
+  for (const s of snakes) {
+    const was = before.get(s.id);
+    if (was && was.alive && !s.alive) addDeathFx(was);
+  }
   net.updateRoster(snakes.map((s) => s.id), state.tick);
 
   const me = snakes.find((s) => s.id === myId);
@@ -340,9 +373,12 @@ function frame(now) {
     toast.classList.remove('show');
     toastUntil = 0;
   }
+  if (deathFx.length) {
+    deathFx = deathFx.filter((fx) => now - fx.start < DEATH_ANIM_MS);
+  }
   if (dungeon && viewRoom != null && latest) {
     const flies = latest.flies.map((f) => ({ r: f[0], x: f[1], y: f[2] }));
-    drawRoom(ctx, canvas, dungeon, viewRoom, snakes, flies, myId, now);
+    drawRoom(ctx, canvas, dungeon, viewRoom, snakes, flies, myId, now, deathFx);
     drawMinimap(mctx, mini, dungeon, viewRoom, snakes, flies, myId);
     const me = snakes.find((s) => s.id === myId);
     $('#len-readout').textContent = me && me.alive ? me.len : START_LEN;
@@ -361,6 +397,7 @@ window.__td = {
   audio,
   get game() { return game; },
   get snakes() { return snakes; },
+  get deathFx() { return deathFx; },
   get dungeon() { return dungeon; },
   get me() { return snakes.find((s) => s.id === myId); }
 };
