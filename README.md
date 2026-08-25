@@ -12,13 +12,13 @@ You are a tadpole that never stops swimming. Steer with the **arrow keys** or
 **WASD** (swipe or use the on-screen pad on touch devices).
 
 - Eat a **fly** and you grow one segment longer. Three flies are on the map at
-  all times; the minimap shows which rooms they are in.
-- **Walls, spikes and tails kill you** — your own tail included.
+  all times; the minimap marks their rooms with a star.
+- **Walls, rocks and tails kill you** — your own tail included.
 - Two tadpoles that meet **head-on both pop**.
+- Somebody swimming into *your* tail is worth **300 points**.
 - **Portals** come in two pairs per map and fling you to the far side of the
-  dungeon.
-- Death costs you nothing but momentum: you respawn a few seconds later with
-  your score banked.
+  dungeon. The minimap marks their rooms with a swirl in the pair's colour.
+- Death wipes your score. You respawn a few seconds later starting from zero.
 
 The dungeon is a lattice of rooms with gaps in it, dug fresh every time a new
 host takes over. Every room that exists is reachable from every other one, and
@@ -29,11 +29,21 @@ is a hazard several rooms wide.
 ### Scoring
 
 ```
-score = 50 per fly eaten + 1 per second spent alive in the pond
+score = 50 per fly eaten
+      +  1 per second spent alive in the pond
+      + 300 per tadpole killed by your tail
 ```
 
-Score is banked when you die, so the leaderboard shows your running total for
-the session rather than just your current run.
+Score belongs to your current life only — dying resets you to zero, so a long
+survivor at the top of the leaderboard has genuinely stayed alive.
+
+### Audio
+
+The background track loops from `assets/`, and the effects (eating, dying,
+portals, kills) are synthesised at runtime with the Web Audio API rather than
+shipped as files. Both have their own volume slider in the Audio card, and the
+settings persist. Browsers only allow audio to start inside a user gesture, so
+playback begins when you hit **Enter the Pond**.
 
 ## How the networking works
 
@@ -76,6 +86,7 @@ that shows the `HOST` badge and watch another take over.
 | `js/game.js` | The authoritative simulation: movement, collisions, scoring |
 | `js/net.js` | PeerJS plumbing, heartbeats, host election |
 | `js/render.js` | Canvas drawing for the room view and the minimap |
+| `js/audio.js` | Looping music plus runtime-synthesised chip sounds |
 | `js/main.js` | Lobby, input, host tick loop, leaderboard |
 
 ## Deployment

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Tadpole Dungeon</title>
-<meta name="description" content="A peer-to-peer multiplayer snake game set in a randomly generated dungeon.">
+<meta name="description" content="A peer-to-peer multiplayer snake game set in a randomly generated underground pond.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>&#128034;</text></svg>">
 <link rel="stylesheet" href="css/style.css">
 </head>
@@ -26,34 +26,53 @@
 
     <ul class="rules">
       <li><b>Arrows</b> or <b>WASD</b> to steer &mdash; you never stop swimming</li>
-      <li>Flies make you longer &middot; walls, spikes and tails kill you</li>
+      <li>Flies make you longer &middot; walls, rocks and tails kill you</li>
       <li>Head-on with another tadpole and you both pop</li>
+      <li><b>+300</b> when another tadpole swims into your tail</li>
       <li>Portals fling you to the far side of the dungeon</li>
+      <li>Dying resets your score to zero</li>
     </ul>
   </div>
 </div>
 
 <main id="app">
-  <section id="stage-wrap">
-    <canvas id="stage"></canvas>
-    <div id="toast"></div>
-  </section>
-
-  <aside id="side">
+  <!-- left: identity and standings -->
+  <aside id="left-rail">
     <header>
-      <h2>Tadpole Dungeon</h2>
+      <h1 class="brand">Tadpole<br>Dungeon</h1>
       <div class="statusline">
         <span id="status">Not connected</span>
         <span id="role" class="role">&mdash;</span>
       </div>
     </header>
 
+    <div class="panel grow">
+      <div class="card-title">Leaderboard</div>
+      <div class="board-scroll">
+        <table id="board">
+          <thead><tr><th>Tadpole</th><th class="num">Len</th><th class="num">Pond</th><th class="num">Score</th></tr></thead>
+          <tbody id="board-body"><tr><td colspan="4" class="empty">no tadpoles yet</td></tr></tbody>
+        </table>
+      </div>
+      <p class="scorenote">50 per fly &middot; 1 per second alive &middot; 300 per tail kill. Death resets you to zero.</p>
+    </div>
+  </aside>
+
+  <!-- centre: the pond -->
+  <section id="stage-wrap">
+    <canvas id="stage"></canvas>
+    <div id="toast"></div>
+  </section>
+
+  <!-- right: map, readouts, audio -->
+  <aside id="right-rail">
     <div class="panel">
-      <div class="map-title">Dungeon</div>
+      <div class="card-title">Dungeon</div>
       <canvas id="minimap"></canvas>
       <div class="legend">
-        <span><i class="sw fly"></i>fly</span>
-        <span><i class="sw portal"></i>portal</span>
+        <span><svg viewBox="0 0 20 20" class="ico"><polygon id="lg-star" points="10,1 12.2,7.2 18.8,7.2 13.5,11.2 15.5,17.6 10,13.7 4.5,17.6 6.5,11.2 1.2,7.2 7.8,7.2" fill="#f7f3a0"/></svg>fly</span>
+        <span><svg viewBox="0 0 20 20" class="ico"><path id="lg-portal-a" d="" fill="none" stroke-width="2" stroke-linecap="round"/></svg>portal A</span>
+        <span><svg viewBox="0 0 20 20" class="ico"><path id="lg-portal-b" d="" fill="none" stroke-width="2" stroke-linecap="round"/></svg>portal B</span>
         <span><i class="sw here"></i>you are here</span>
       </div>
     </div>
@@ -63,13 +82,16 @@
       <div><span class="k">Score</span><span id="score-readout" class="v">0</span></div>
     </div>
 
-    <div class="panel grow">
-      <div class="map-title">Leaderboard</div>
-      <table id="board">
-        <thead><tr><th>Tadpole</th><th class="num">Len</th><th class="num">Pond</th><th class="num">Score</th></tr></thead>
-        <tbody id="board-body"><tr><td colspan="4" class="empty">no tadpoles yet</td></tr></tbody>
-      </table>
-      <p class="scorenote">Score = 50 per fly eaten + 1 per second alive, kept across deaths.</p>
+    <div class="panel audio-card">
+      <div class="card-title">Audio</div>
+      <label class="slider-row" for="music-vol">
+        <span class="slider-label">Music<span id="music-val" class="slider-val">45%</span></span>
+        <input id="music-vol" type="range" min="0" max="100" value="45">
+      </label>
+      <label class="slider-row" for="fx-vol">
+        <span class="slider-label">Effects<span id="fx-val" class="slider-val">60%</span></span>
+        <input id="fx-vol" type="range" min="0" max="100" value="60">
+      </label>
     </div>
 
     <div class="dpad">
@@ -82,6 +104,8 @@
     </div>
   </aside>
 </main>
+
+<audio id="music" src="assets/water-dungeon.mp3" loop preload="auto"></audio>
 
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script type="module" src="js/main.js"></script>

@@ -1,6 +1,110 @@
 import { ROOM_W, ROOM_H, GRID_W, GRID_H } from './config.js';
 import { T_WALL, T_OBST, T_PORTAL, DIR_VEC } from './map.js';
 
+/** Stable per-tile jitter, so rocks do not shimmer between frames. */
+function tileNoise(r, x, y) {
+  let h = (r * 73856093) ^ (x * 19349663) ^ (y * 83492791);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+/** Five-pointed star, used for flies on the minimap. */
+export function starPath(ctx, cx, cy, outer, inner) {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const rad = i % 2 ? inner : outer;
+    const a = (Math.PI / 5) * i - Math.PI / 2;
+    const x = cx + Math.cos(a) * rad;
+    const y = cy + Math.sin(a) * rad;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+}
+
+/** Spiral, used for portals both in-room and on the minimap. */
+export function swirlPath(ctx, cx, cy, radius, turns = 1.6, phase = 0) {
+  const end = Math.PI * 2 * turns;
+  ctx.beginPath();
+  for (let a = 0; a <= end; a += 0.2) {
+    const rr = (a / end) * radius;
+    const x = cx + Math.cos(a + phase) * rr;
+    const y = cy + Math.sin(a + phase) * rr;
+    if (a === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+}
+
+/**
+ * One tadpole as a single continuous teardrop: circles at each segment joined
+ * by tapering quads, all filled as one path so there are no visible seams.
+ */
+function drawTadpole(ctx, s, roomIndex, ts, px, py) {
+  const n = s.segs.length;
+  const radius = (i) => (ts * 0.5) * (1 - (i / Math.max(1, n)) * 0.62);
+  const cx = (seg) => px(seg.x) + ts / 2;
+  const cy = (seg) => py(seg.y) + ts / 2;
+
+  // Each blob is filled on its own: one combined path would let the quads and
+  // the circles cancel each other out under the nonzero winding rule, which
+  // punches holes in the body. Opaque same-colour fills union seamlessly.
+  ctx.fillStyle = s.color;
+  for (let i = 0; i < n; i++) {
+    const seg = s.segs[i];
+    if (seg.r !== roomIndex) continue;
+    const x = cx(seg);
+    const y = cy(seg);
+    const r1 = radius(i);
+    ctx.beginPath();
+    ctx.arc(x, y, r1, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Bridge to the next segment, but only when it is genuinely adjacent —
+    // after a portal jump consecutive segments are rooms apart.
+    const nxt = s.segs[i + 1];
+    if (!nxt || nxt.r !== roomIndex) continue;
+    if (Math.abs(nxt.x - seg.x) + Math.abs(nxt.y - seg.y) !== 1) continue;
+    const x2 = cx(nxt);
+    const y2 = cy(nxt);
+    const r2 = radius(i + 1);
+    const dx = x2 - x;
+    const dy = y2 - y;
+    const len = Math.hypot(dx, dy) || 1;
+    const ux = -dy / len;
+    const uy = dx / len;
+    ctx.beginPath();
+    ctx.moveTo(x + ux * r1, y + uy * r1);
+    ctx.lineTo(x2 + ux * r2, y2 + uy * r2);
+    ctx.lineTo(x2 - ux * r2, y2 - uy * r2);
+    ctx.lineTo(x - ux * r1, y - uy * r1);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  const head = s.segs[0];
+  if (!head || head.r !== roomIndex) return;
+  const hx = cx(head);
+  const hy = cy(head);
+
+  // a soft sheen so the head reads as the front of the shape
+  ctx.fillStyle = 'rgba(255,255,255,0.22)';
+  ctx.beginPath();
+  ctx.arc(hx - ts * 0.1, hy - ts * 0.12, ts * 0.22, 0, Math.PI * 2);
+  ctx.fill();
+
+  const v = DIR_VEC[s.dir] || DIR_VEC.e;
+  const ex = ts * 0.2;
+  ctx.fillStyle = '#06171c';
+  ctx.beginPath();
+  ctx.arc(hx + v.dx * ex - v.dy * ex * 0.85, hy + v.dy * ex + v.dx * ex * 0.85, ts * 0.12, 0, Math.PI * 2);
+  ctx.arc(hx + v.dx * ex + v.dy * ex * 0.85, hy + v.dy * ex - v.dx * ex * 0.85, ts * 0.12, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = 'rgba(226,247,244,0.95)';
+  ctx.font = `600 ${Math.max(9, Math.floor(ts * 0.85))}px system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.fillText(s.name, hx, hy - ts * 1.05);
+  ctx.textAlign = 'left';
+}
+
 /** Draw the one room the local tadpole is currently swimming in. */
 export function drawRoom(ctx, canvas, dungeon, roomIndex, snakes, flies, myId, now) {
   const w = canvas.width;
@@ -16,83 +120,91 @@ export function drawRoom(ctx, canvas, dungeon, roomIndex, snakes, flies, myId, n
 
   if (!room) return { ts, ox, oy };
 
-  // pond floor
+  // still, deep water
   const grad = ctx.createLinearGradient(ox, oy, ox, oy + ts * ROOM_H);
-  grad.addColorStop(0, '#0d2b33');
-  grad.addColorStop(1, '#08181f');
+  grad.addColorStop(0, '#0b2f38');
+  grad.addColorStop(0.55, '#082630');
+  grad.addColorStop(1, '#05191f');
   ctx.fillStyle = grad;
   ctx.fillRect(ox, oy, ts * ROOM_W, ts * ROOM_H);
 
-  // faint tile grid
-  ctx.strokeStyle = 'rgba(255,255,255,0.028)';
+  ctx.strokeStyle = 'rgba(150,230,220,0.035)';
   ctx.lineWidth = 1;
   ctx.beginPath();
   for (let x = 0; x <= ROOM_W; x++) { ctx.moveTo(px(x) + 0.5, py(0)); ctx.lineTo(px(x) + 0.5, py(ROOM_H)); }
   for (let y = 0; y <= ROOM_H; y++) { ctx.moveTo(px(0), py(y) + 0.5); ctx.lineTo(px(ROOM_W), py(y) + 0.5); }
   ctx.stroke();
 
-  // walls and obstacles
   for (let y = 0; y < ROOM_H; y++) {
     for (let x = 0; x < ROOM_W; x++) {
       const t = room.tiles[y * ROOM_W + x];
       if (t === T_WALL) {
-        ctx.fillStyle = '#20505c';
+        const n = tileNoise(roomIndex, x, y);
+        ctx.fillStyle = n > 0.6 ? '#1c4a52' : n > 0.3 ? '#1a444d' : '#173d46';
         ctx.fillRect(px(x), py(y), ts, ts);
-        ctx.fillStyle = 'rgba(255,255,255,0.07)';
-        ctx.fillRect(px(x), py(y), ts, Math.max(1, ts * 0.18));
+        ctx.fillStyle = 'rgba(160,240,225,0.06)';
+        ctx.fillRect(px(x), py(y), ts, Math.max(1, ts * 0.16));
+        ctx.fillStyle = 'rgba(0,0,0,0.18)';
+        ctx.fillRect(px(x), py(y) + ts - Math.max(1, ts * 0.14), ts, Math.max(1, ts * 0.14));
       } else if (t === T_OBST) {
-        ctx.fillStyle = '#6b3550';
-        ctx.fillRect(px(x) + 1, py(y) + 1, ts - 2, ts - 2);
-        ctx.strokeStyle = '#ff7ab6';
-        ctx.lineWidth = Math.max(1, ts * 0.12);
+        // a mossy rock, still marked with an X so it reads as lethal
+        const n = tileNoise(roomIndex, x, y);
+        const cx = px(x) + ts / 2;
+        const cy = py(y) + ts / 2;
+        ctx.fillStyle = n > 0.5 ? '#4a5f66' : '#42565d';
         ctx.beginPath();
-        ctx.moveTo(px(x) + ts * 0.3, py(y) + ts * 0.3);
-        ctx.lineTo(px(x) + ts * 0.7, py(y) + ts * 0.7);
-        ctx.moveTo(px(x) + ts * 0.7, py(y) + ts * 0.3);
-        ctx.lineTo(px(x) + ts * 0.3, py(y) + ts * 0.7);
+        ctx.moveTo(cx - ts * (0.40 + n * 0.06), cy + ts * 0.34);
+        ctx.lineTo(cx - ts * 0.30, cy - ts * (0.24 + n * 0.10));
+        ctx.lineTo(cx + ts * (0.10 + n * 0.12), cy - ts * 0.38);
+        ctx.lineTo(cx + ts * 0.40, cy - ts * 0.02);
+        ctx.lineTo(cx + ts * 0.28, cy + ts * 0.36);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = 'rgba(190,235,215,0.10)';   // damp highlight
+        ctx.beginPath();
+        ctx.ellipse(cx - ts * 0.10, cy - ts * 0.16, ts * 0.16, ts * 0.09, -0.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,150,150,0.85)';
+        ctx.lineWidth = Math.max(1, ts * 0.11);
+        ctx.beginPath();
+        ctx.moveTo(cx - ts * 0.18, cy - ts * 0.18);
+        ctx.lineTo(cx + ts * 0.18, cy + ts * 0.18);
+        ctx.moveTo(cx + ts * 0.18, cy - ts * 0.18);
+        ctx.lineTo(cx - ts * 0.18, cy + ts * 0.18);
         ctx.stroke();
       }
     }
   }
 
-  // portals
   for (const p of dungeon.portals) {
     for (const end of [p.a, p.b]) {
       if (end.r !== roomIndex) continue;
       const cx = px(end.x) + ts / 2;
       const cy = py(end.y) + ts / 2;
-      const spin = (now / 400) % (Math.PI * 2);
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate(spin);
-      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, ts * 1.1);
+      const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, ts * 1.2);
       g.addColorStop(0, p.color);
       g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalAlpha = 0.55;
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(0, 0, ts * 1.1, 0, Math.PI * 2);
+      ctx.arc(cx, cy, ts * 1.2, 0, Math.PI * 2);
       ctx.fill();
+      ctx.globalAlpha = 1;
       ctx.strokeStyle = p.color;
-      ctx.lineWidth = Math.max(1.5, ts * 0.16);
-      ctx.beginPath();
-      for (let a = 0; a < Math.PI * 3; a += 0.25) {
-        const rr = (a / (Math.PI * 3)) * ts * 0.55;
-        const vx = Math.cos(a) * rr;
-        const vy = Math.sin(a) * rr;
-        if (a === 0) ctx.moveTo(vx, vy); else ctx.lineTo(vx, vy);
-      }
+      ctx.lineWidth = Math.max(1.5, ts * 0.15);
+      ctx.lineCap = 'round';
+      swirlPath(ctx, cx, cy, ts * 0.6, 1.6, (now / 380) % (Math.PI * 2));
       ctx.stroke();
-      ctx.restore();
+      ctx.lineCap = 'butt';
     }
   }
 
-  // flies
   for (const f of flies) {
     if (f.r !== roomIndex) continue;
     const cx = px(f.x) + ts / 2;
     const cy = py(f.y) + ts / 2;
     const bob = Math.sin(now / 150 + f.x) * ts * 0.08;
-    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    ctx.fillStyle = 'rgba(220,255,250,0.45)';
     ctx.beginPath();
     ctx.ellipse(cx - ts * 0.22, cy + bob - ts * 0.1, ts * 0.2, ts * 0.11, -0.5, 0, Math.PI * 2);
     ctx.ellipse(cx + ts * 0.22, cy + bob - ts * 0.1, ts * 0.2, ts * 0.11, 0.5, 0, Math.PI * 2);
@@ -101,67 +213,17 @@ export function drawRoom(ctx, canvas, dungeon, roomIndex, snakes, flies, myId, n
     ctx.beginPath();
     ctx.arc(cx, cy + bob, ts * 0.28, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#2b2b1a';
+    ctx.fillStyle = '#26301a';
     ctx.beginPath();
     ctx.arc(cx + ts * 0.1, cy + bob - ts * 0.06, ts * 0.07, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // tadpoles (only the parts inside this room)
   for (const s of snakes) {
     if (!s.alive || !s.segs.length) continue;
-    const here = [];
-    for (let i = 0; i < s.segs.length; i++) {
-      if (s.segs[i].r === roomIndex) here.push({ seg: s.segs[i], i });
-    }
-    if (!here.length) continue;
-
-    // tail first, so the head paints on top
-    for (let k = here.length - 1; k >= 0; k--) {
-      const { seg, i } = here[k];
-      const cx = px(seg.x) + ts / 2;
-      const cy = py(seg.y) + ts / 2;
-      const taper = 1 - (i / Math.max(1, s.segs.length)) * 0.55;
-      if (i === 0) continue;
-      ctx.fillStyle = s.color;
-      ctx.globalAlpha = 0.85;
-      ctx.beginPath();
-      ctx.arc(cx, cy, (ts / 2) * taper, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = 1;
-    }
-
-    const head = s.segs[0];
-    if (head.r === roomIndex) {
-      const cx = px(head.x) + ts / 2;
-      const cy = py(head.y) + ts / 2;
-      if (s.id === myId) {
-        ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-        ctx.lineWidth = Math.max(1.5, ts * 0.14);
-        ctx.beginPath();
-        ctx.arc(cx, cy, ts * 0.72, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      ctx.fillStyle = s.color;
-      ctx.beginPath();
-      ctx.arc(cx, cy, ts * 0.58, 0, Math.PI * 2);
-      ctx.fill();
-
-      const v = DIR_VEC[s.dir] || DIR_VEC.e;
-      const ex = ts * 0.2;
-      ctx.fillStyle = '#0b1416';
-      ctx.beginPath();
-      ctx.arc(cx + v.dx * ex - v.dy * ex * 0.8, cy + v.dy * ex + v.dx * ex * 0.8, ts * 0.12, 0, Math.PI * 2);
-      ctx.arc(cx + v.dx * ex + v.dy * ex * 0.8, cy + v.dy * ex - v.dx * ex * 0.8, ts * 0.12, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = 'rgba(255,255,255,0.92)';
-      ctx.font = `600 ${Math.max(9, Math.floor(ts * 0.85))}px system-ui, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.fillText(s.name, cx, cy - ts * 1.05);
-    }
+    if (!s.segs.some((seg) => seg.r === roomIndex)) continue;
+    drawTadpole(ctx, s, roomIndex, ts, px, py);
   }
-  ctx.textAlign = 'left';
   return { ts, ox, oy };
 }
 
@@ -186,14 +248,13 @@ export function drawMinimap(ctx, canvas, dungeon, roomIndex, snakes, flies, myId
     const x = ox + room.rx * cell + pad;
     const y = oy + room.ry * cell + pad;
     const size = cell - pad * 2;
-    ctx.fillStyle = room.index === roomIndex ? '#2f7f77' : '#15343c';
+    ctx.fillStyle = room.index === roomIndex ? '#2c7d74' : '#12333c';
     ctx.fillRect(x, y, size, size);
-    ctx.strokeStyle = room.index === roomIndex ? '#8ff0d8' : '#275a63';
+    ctx.strokeStyle = room.index === roomIndex ? '#8ff0d8' : '#245b64';
     ctx.lineWidth = 1;
     ctx.strokeRect(x + 0.5, y + 0.5, size - 1, size - 1);
 
-    // corridors between rooms
-    ctx.strokeStyle = '#275a63';
+    ctx.strokeStyle = '#245b64';
     ctx.lineWidth = Math.max(1, pad * 0.8);
     const mx = x + size / 2;
     const my = y + size / 2;
@@ -205,20 +266,20 @@ export function drawMinimap(ctx, canvas, dungeon, roomIndex, snakes, flies, myId
     ctx.stroke();
 
     if (portalRooms.has(room.index)) {
-      ctx.fillStyle = portalRooms.get(room.index);
-      ctx.beginPath();
-      ctx.arc(x + size - size * 0.22, y + size - size * 0.22, size * 0.11, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.strokeStyle = portalRooms.get(room.index);
+      ctx.lineWidth = Math.max(1, size * 0.075);
+      ctx.lineCap = 'round';
+      swirlPath(ctx, x + size * 0.76, y + size * 0.76, size * 0.19, 1.5);
+      ctx.stroke();
+      ctx.lineCap = 'butt';
     }
     if (flyRooms.has(room.index)) {
       ctx.fillStyle = '#f7f3a0';
-      ctx.beginPath();
-      ctx.arc(x + size * 0.22, y + size * 0.22, size * 0.12, 0, Math.PI * 2);
+      starPath(ctx, x + size * 0.26, y + size * 0.26, size * 0.2, size * 0.085);
       ctx.fill();
     }
   }
 
-  // every living tadpole head
   for (const s of snakes) {
     if (!s.alive || !s.segs.length) continue;
     const room = dungeon.rooms[s.segs[0].r];

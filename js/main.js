@@ -1,9 +1,10 @@
 import { TICK_MS, COLORS, HOST_ID, START_LEN } from './config.js';
 import { Game, inflate } from './game.js';
-import { generateDungeon } from './map.js';
+import { generateDungeon, PORTAL_COLORS, T_PORTAL } from './map.js';
 import { Net } from './net.js';
 import { drawRoom, drawMinimap } from './render.js';
 import { randomSeed } from './rng.js';
+import { AudioKit } from './audio.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -22,6 +23,42 @@ const mctx = mini.getContext('2d');
 const toast = $('#toast');
 
 const profile = { name: '', color: COLORS[0] };
+const audio = new AudioKit($('#music'));
+
+// ------------------------------------------------------------------ audio --
+function bindSlider(input, valueEl, storeKey, fallback, apply) {
+  const raw = localStorage.getItem(storeKey);
+  const saved = raw === null || raw === '' ? NaN : Number(raw);
+  const start = Number.isFinite(saved) && saved >= 0 && saved <= 100 ? saved : fallback;
+  input.value = start;
+  const sync = () => {
+    const pct = Number(input.value);
+    valueEl.textContent = pct + '%';
+    input.style.setProperty('--fill', pct + '%');
+    apply(pct / 100);
+    localStorage.setItem(storeKey, String(pct));
+  };
+  input.addEventListener('input', sync);
+  sync();
+}
+bindSlider($('#music-vol'), $('#music-val'), 'td-music', 45, (v) => audio.setMusicVolume(v));
+bindSlider($('#fx-vol'), $('#fx-val'), 'td-fx', 60, (v) => audio.setFxVolume(v));
+
+// ----------------------------------------------------------------- legend --
+function svgSwirl(cx, cy, radius, turns) {
+  const end = Math.PI * 2 * turns;
+  let d = '';
+  for (let a = 0; a <= end; a += 0.2) {
+    const rr = (a / end) * radius;
+    d += (a === 0 ? 'M' : 'L') + (cx + Math.cos(a) * rr).toFixed(2) + ' ' + (cy + Math.sin(a) * rr).toFixed(2) + ' ';
+  }
+  return d.trim();
+}
+['#lg-portal-a', '#lg-portal-b'].forEach((sel, i) => {
+  const el = $(sel);
+  el.setAttribute('d', svgSwirl(10, 10, 8, 1.5));
+  el.setAttribute('stroke', PORTAL_COLORS[i]);
+});
 
 // ---------------------------------------------------------------- lobby ----
 COLORS.forEach((c, i) => {
@@ -60,6 +97,8 @@ playBtn.addEventListener('click', () => {
   localStorage.setItem('td-color', profile.color);
   lobby.classList.add('hidden');
   playBtn.disabled = true;
+  audio.unlock(); // browsers only allow audio to start inside a gesture
+  resize();
   net.start();
 });
 
@@ -72,8 +111,9 @@ let myId = null;
 let hostId = HOST_ID;
 let viewRoom = null;
 let tickTimer = null;
-let wasAlive = false;
 let toastUntil = 0;
+// last frame of our own tadpole, for working out which sound to play
+let prevSelf = { alive: false, len: START_LEN, kills: 0, head: null };
 
 function showToast(text, ms = 1800) {
   toast.textContent = text;
@@ -100,7 +140,7 @@ const net = new Net({
     const seed = randomSeed();
     if (!game) game = new Game(seed);
     else game.reset(seed);
-    game.addPlayer(HOST_ID, profile.name, profile.color, net.bank);
+    game.addPlayer(HOST_ID, profile.name, profile.color);
     dungeon = game.dungeon;
     viewRoom = null;
     statusEl.textContent = 'Hosting the pond';
@@ -115,9 +155,8 @@ const net = new Net({
     if (msg.t === 'join') {
       const name = String(msg.name || 'tadpole').slice(0, 14);
       const color = COLORS.includes(msg.color) ? msg.color : COLORS[0];
-      const bank = Number.isFinite(msg.bank) ? Math.max(0, Math.floor(msg.bank)) : 0;
       const isNew = !game.snakes.has(peerId); // joins double as heartbeats
-      game.addPlayer(peerId, name, color, bank);
+      game.addPlayer(peerId, name, color);
       if (isNew) net.broadcast(game.serialize(Date.now(), HOST_ID));
     } else if (msg.t === 'dir') {
       game.setDir(peerId, msg.d);
@@ -136,9 +175,6 @@ const net = new Net({
 
   onHostLost(iWon) {
     if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
-    // Keep our score so the leaderboard survives the handover.
-    const me = snakes.find((s) => s.id === myId);
-    net.bank = me ? me.score : net.bank;
     if (!iWon) showToast('Host left. A new host is taking over...', 3000);
   }
 });
@@ -167,11 +203,39 @@ function applyState(state) {
   if (me && me.alive && me.segs.length) viewRoom = me.segs[0].r;
   if (viewRoom == null && dungeon.roomList.length) viewRoom = dungeon.roomList[0].index;
 
-  if (me) {
-    if (wasAlive && !me.alive) showToast('You died! Respawning...', 2200);
-    wasAlive = me.alive;
-  }
+  if (me) reactTo(me);
   renderBoard();
+}
+
+/** Turn the change in our own tadpole into toasts and sound effects. */
+function reactTo(me) {
+  const head = me.segs[0] || null;
+  if (me.alive) {
+    if (!prevSelf.alive) {
+      audio.play('spawn');
+    } else {
+      if (me.len > prevSelf.len) audio.play('eat');
+      if (me.kills > prevSelf.kills) {
+        audio.play('kill');
+        showToast('Tail kill! +300', 1600);
+      }
+      if (head && prevSelf.head && dungeon) {
+        const onPortal = dungeon.tile(head.r, head.x, head.y) === T_PORTAL;
+        const wasOnPortal = dungeon.tile(prevSelf.head.r, prevSelf.head.x, prevSelf.head.y) === T_PORTAL;
+        if (onPortal && !wasOnPortal) audio.play('portal');
+        else if (head.r !== prevSelf.head.r) audio.play('door');
+      }
+    }
+  } else if (prevSelf.alive) {
+    audio.play('death');
+    showToast('You died! Score reset.', 2200);
+  }
+  prevSelf = {
+    alive: me.alive,
+    len: me.len,
+    kills: me.kills,
+    head: head ? { r: head.r, x: head.x, y: head.y } : null
+  };
 }
 
 // ---------------------------------------------------------- leaderboard ----
@@ -289,6 +353,7 @@ window.addEventListener('beforeunload', () => net.destroy());
 window.__td = {
   net,
   steer,
+  audio,
   get game() { return game; },
   get snakes() { return snakes; },
   get dungeon() { return dungeon; },

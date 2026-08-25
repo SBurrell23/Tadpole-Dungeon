@@ -18,7 +18,8 @@ export const DIR_VEC = {
 };
 export const OPP = { n: 's', s: 'n', e: 'w', w: 'e' };
 
-export const PORTAL_COLORS = ['#ff8ae2', '#8ad9ff', '#ffd48a', '#a4ff8a'];
+// Distinct from the pond's blues and greens so a portal never reads as water.
+export const PORTAL_COLORS = ['#7de8ff', '#c69bff', '#ffd48a', '#a4ff8a'];
 
 const slot = (rx, ry) => ry * GRID_W + rx;
 const edgeKey = (a, b) => (a < b ? a + ':' + b : b + ':' + a);

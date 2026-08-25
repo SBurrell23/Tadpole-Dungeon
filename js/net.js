@@ -23,7 +23,6 @@ export class Net {
     this.hostConn = null;
     this.roster = [];
     this.electionEpoch = 0;
-    this.bank = 0;
     this.electing = false;
     this.destroyed = false;
     this.lastHostMsg = 0;
@@ -46,7 +45,7 @@ export class Net {
     if (this.destroyed || this.isHost) return;
     if (this.hostConn && this.hostConn.open) {
       // Doubles as a re-join, so a client the host pruned by mistake heals.
-      this.sendToHost({ t: 'join', ...this.opts.profile(), bank: this.bank });
+      this.sendToHost({ t: 'join', ...this.opts.profile() });
     }
   }
 
@@ -172,7 +171,7 @@ export class Net {
       this.hostConn = conn;
       this.lastHostMsg = Date.now();
       this.status('Connected');
-      this.sendToHost({ t: 'join', ...this.opts.profile(), bank: this.bank });
+      this.sendToHost({ t: 'join', ...this.opts.profile() });
       this.opts.onRoleChange();
     });
     conn.on('data', (data) => {

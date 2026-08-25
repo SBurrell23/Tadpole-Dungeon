@@ -1,5 +1,5 @@
 import {
-  ROOM_W, ROOM_H, FLY_COUNT, START_LEN, RESPAWN_MS, GROWTH_POINTS
+  ROOM_W, ROOM_H, FLY_COUNT, START_LEN, RESPAWN_MS, GROWTH_POINTS, KILL_POINTS
 } from './config.js';
 import {
   generateDungeon, DIR_VEC, DIR_LIST, OPP, T_WALL, T_OBST, T_PORTAL
@@ -24,8 +24,9 @@ export class Game {
     this.flies = [];
     const now = Date.now();
     for (const s of this.snakes.values()) {
-      s.bank = 0;
       s.deaths = 0;
+      s.kills = 0;
+      s.killPoints = 0;
       s.alive = false;
       s.segs = [];
       s.deadUntil = now;
@@ -35,9 +36,9 @@ export class Game {
 
   /**
    * Idempotent: clients re-send their join as a heartbeat, so a repeat call
-   * must not hand them a free respawn or let them restate their bank.
+   * must not hand them a free respawn.
    */
-  addPlayer(id, name, color, bank = 0) {
+  addPlayer(id, name, color) {
     let s = this.snakes.get(id);
     if (s) {
       s.name = name;
@@ -48,8 +49,7 @@ export class Game {
       id, name, color,
       segs: [], dir: 'e', pendingDir: null,
       len: START_LEN, alive: false,
-      bank: Math.max(0, bank),
-      deaths: 0,
+      deaths: 0, kills: 0, killPoints: 0,
       spawnAt: Date.now(), deadUntil: 0
     };
     this.snakes.set(id, s);
@@ -68,14 +68,12 @@ export class Game {
     s.pendingDir = dir;
   }
 
-  runScore(s, now) {
+  /** Score is earned per life and lost entirely on death. */
+  score(s, now) {
+    if (!s.alive) return 0;
     const grown = Math.max(0, s.len - START_LEN);
     const secs = Math.max(0, Math.floor((now - s.spawnAt) / 1000));
-    return grown * GROWTH_POINTS + secs;
-  }
-
-  totalScore(s, now) {
-    return s.bank + (s.alive ? this.runScore(s, now) : 0);
+    return grown * GROWTH_POINTS + secs + s.killPoints;
   }
 
   occupied() {
@@ -150,11 +148,11 @@ export class Game {
     s.len = START_LEN;
     s.alive = true;
     s.spawnAt = now;
+    s.killPoints = 0; // a fresh life starts from nothing
   }
 
   kill(s, now) {
     if (!s || !s.alive) return;
-    s.bank += this.runScore(s, now);
     s.alive = false;
     s.segs = [];
     s.deaths++;
@@ -225,13 +223,27 @@ export class Game {
         list.push({ id: s.id, i });
       }
     }
+    const credits = [];
     for (const s of this.snakes.values()) {
       if (!s.alive || doomed.has(s.id)) continue;
       const list = occ.get(key(s.segs[0])) || [];
-      if (list.some((e) => e.id !== s.id || e.i > 0)) doomed.add(s.id);
+      const hit = list.filter((e) => e.id !== s.id || e.i > 0);
+      if (!hit.length) continue;
+      doomed.add(s.id);
+      // Swimming into somebody else's tail pays that somebody. Head-on hits
+      // (their segment 0) and your own tail pay nobody.
+      const killer = hit.find((e) => e.id !== s.id && e.i > 0);
+      if (killer) credits.push(killer.id);
     }
 
     for (const id of doomed) this.kill(this.snakes.get(id), now);
+    for (const id of credits) {
+      const killer = this.snakes.get(id);
+      if (killer && killer.alive) { // no reward if you died in the same tick
+        killer.kills++;
+        killer.killPoints += KILL_POINTS;
+      }
+    }
     for (const s of this.snakes.values()) {
       if (!s.alive && now >= s.deadUntil) this.spawn(s, now);
     }
@@ -251,9 +263,10 @@ export class Game {
       snakes.push({
         id: s.id, n: s.name, c: s.color, sg,
         d: s.dir, a: s.alive, l: s.len,
-        sc: this.totalScore(s, now),
+        sc: this.score(s, now),
         tp: s.alive ? now - s.spawnAt : 0,
-        dt: s.deaths
+        dt: s.deaths,
+        k: s.kills
       });
     }
     const flies = this.flies.map((f) => [f.r, f.x, f.y]);
@@ -270,7 +283,7 @@ export function inflate(state) {
     }
     return {
       id: s.id, name: s.n, color: s.c, dir: s.d, alive: s.a,
-      len: s.l, score: s.sc, timeInPond: s.tp, deaths: s.dt, segs
+      len: s.l, score: s.sc, timeInPond: s.tp, deaths: s.dt, kills: s.k, segs
     };
   });
 }

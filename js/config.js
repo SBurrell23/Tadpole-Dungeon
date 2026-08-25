@@ -20,16 +20,18 @@ export const DOOR_MAX = 17;
 export const CROSS_MIN = 14;
 export const CROSS_MAX = 18;
 
-export const TICK_MS = 130;      // one snake step
+export const TICK_MS = 87;       // one snake step (50% faster than the original 130)
 export const FLY_COUNT = 3;      // flies alive on the map at any time
 export const PORTAL_PAIRS = 2;   // 2 sets of portals per map
 export const START_LEN = 4;
 export const RESPAWN_MS = 2500;
 
-// score = GROWTH_POINTS per fly eaten + 1 per second spent in the pond
-export const GROWTH_POINTS = 50;
+// Score is per-life: it resets to zero the moment you die.
+export const GROWTH_POINTS = 50;  // per fly eaten
+export const KILL_POINTS = 300;   // for killing another tadpole with your tail
 
+// Tadpole colours: pond-bright, so they read against the dark water.
 export const COLORS = [
-  '#5ee7a0', '#5ec8f5', '#f5d65e', '#f57f5e',
-  '#c78ef5', '#f55e9e', '#8ef5e6', '#b6f55e'
+  '#5ee7a0', '#5ec8f5', '#f5d65e', '#f9a05c',
+  '#b58cff', '#ff7fb2', '#8ef5e6', '#b6f55e'
 ];
