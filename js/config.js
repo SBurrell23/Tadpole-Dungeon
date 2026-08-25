@@ -37,6 +37,9 @@ export const RESPAWN_MS = 2500;
 // spawns with a wall or a rock already in their face.
 export const SPAWN_CLEARANCE = 15;
 export const DEATH_ANIM_MS = 850;
+// Steering inputs held for upcoming ticks. Two keeps a fast tap from being
+// swallowed by the key release that follows it, without adding real lag.
+export const MAX_QUEUED_INPUTS = 2;
 
 // Score is per-life: it resets to zero the moment you die.
 export const GROWTH_POINTS = 50;  // per fly eaten

@@ -303,10 +303,19 @@ function escapeHtml(str) {
 }
 
 // ----------------------------------------------------------------- input ---
+// looked up lower-cased, so Shift+W and ArrowUp both land here
 const KEYS = {
-  ArrowUp: 'n', ArrowDown: 's', ArrowLeft: 'w', ArrowRight: 'e',
-  w: 'n', s: 's', a: 'w', d: 'e', W: 'n', S: 's', A: 'w', D: 'e'
+  arrowup: 'n', arrowdown: 's', arrowleft: 'w', arrowright: 'e',
+  w: 'n', s: 's', a: 'w', d: 'e'
 };
+const dirForKey = (e) => KEYS[e.key.toLowerCase()];
+
+/**
+ * Direction keys currently held, oldest first. You steer with the most recent
+ * one, so holding Up and then pressing Left turns you left; letting go of Left
+ * while Up is still down hands you straight back to Up.
+ */
+const held = [];
 
 function steer(dir) {
   if (!dir) return;
@@ -316,11 +325,30 @@ function steer(dir) {
 
 window.addEventListener('keydown', (e) => {
   if (!lobby.classList.contains('hidden')) return;
-  const dir = KEYS[e.key];
+  const dir = dirForKey(e);
   if (!dir) return;
   e.preventDefault();
+  if (e.repeat) return; // auto-repeat must not reshuffle the stack
+  const at = held.indexOf(dir);
+  if (at >= 0) held.splice(at, 1);
+  held.push(dir);
   steer(dir);
 });
+
+window.addEventListener('keyup', (e) => {
+  const dir = dirForKey(e);
+  if (!dir) return;
+  const at = held.indexOf(dir);
+  if (at < 0) return;
+  const wasSteering = at === held.length - 1;
+  held.splice(at, 1);
+  // letting go of the key you were steering with falls back to whatever else
+  // is still down
+  if (wasSteering && held.length) steer(held[held.length - 1]);
+});
+
+// keys can never be released while the tab is in the background, so drop them
+window.addEventListener('blur', () => { held.length = 0; });
 
 // swipe controls for touch
 let touchStart = null;

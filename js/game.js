@@ -1,6 +1,6 @@
 import {
   ROOM_W, ROOM_H, FLY_COUNT, START_LEN, RESPAWN_MS, GROWTH_POINTS, KILL_POINTS,
-  SPAWN_CLEARANCE
+  SPAWN_CLEARANCE, MAX_QUEUED_INPUTS
 } from './config.js';
 import {
   generateDungeon, DIR_VEC, DIR_LIST, OPP, T_WALL, T_OBST, T_PORTAL
@@ -49,7 +49,7 @@ export class Game {
     }
     s = {
       id, name, color,
-      segs: [], dir: 'e', pendingDir: null,
+      segs: [], dir: 'e', inputs: [],
       len: START_LEN, alive: false,
       deaths: 0, kills: 0, killPoints: 0,
       spawnAt: Date.now(), deadUntil: 0
@@ -63,11 +63,21 @@ export class Game {
     this.snakes.delete(id);
   }
 
+  /**
+   * Steering is queued rather than overwritten. A tick is 87ms, so a quick tap
+   * can easily be pressed and released inside one tick; with a single slot the
+   * release would overwrite the press and the turn would never happen. Two
+   * slots is enough to keep a tap honest while bounding the input lag.
+   */
   setDir(id, dir) {
     const s = this.snakes.get(id);
     if (!s || !s.alive || !DIR_LIST.includes(dir)) return;
-    if (dir === OPP[s.dir]) return; // no reversing into your own neck
-    s.pendingDir = dir;
+    // judge the new input against where the tadpole will be pointing once
+    // everything already queued has been applied
+    const last = s.inputs.length ? s.inputs[s.inputs.length - 1] : s.dir;
+    if (dir === last || dir === OPP[last]) return; // no-op, and no reversing
+    s.inputs.push(dir);
+    if (s.inputs.length > MAX_QUEUED_INPUTS) s.inputs.shift();
   }
 
   /** Score is earned per life and lost entirely on death. */
@@ -171,7 +181,7 @@ export class Game {
     }
     s.segs = placed.segs;
     s.dir = placed.dir;
-    s.pendingDir = null;
+    s.inputs = []; // steering from a previous life must not carry over
     s.len = START_LEN;
     s.alive = true;
     s.spawnAt = now;
@@ -219,8 +229,10 @@ export class Game {
 
     for (const s of this.snakes.values()) {
       if (!s.alive) continue;
-      if (s.pendingDir && s.pendingDir !== OPP[s.dir]) s.dir = s.pendingDir;
-      s.pendingDir = null;
+      if (s.inputs.length) {
+        const want = s.inputs.shift();
+        if (want !== OPP[s.dir]) s.dir = want;
+      }
       const h = this.advance(s);
       if (!h) doomed.add(s.id);
       else heads.set(s.id, h);

@@ -11,6 +11,12 @@ for WebRTC data channels.
 You are a tadpole that never stops swimming. Steer with the **arrow keys** or
 **WASD** (swipe or use the on-screen pad on touch devices).
 
+You steer with the most recently pressed key you are still holding. Hold Up,
+press Left, and you turn left; let go of Left while Up is still down and you go
+straight back to Up without having to press it again. Steering is queued a
+couple of ticks deep, so a tap too quick to survive a single tick still turns
+you.
+
 - Eat a **fly** and you grow one segment longer. Three flies are on the map at
   all times; the minimap marks their rooms with a star.
 - **Walls, rocks and tails kill you** — your own tail included.
