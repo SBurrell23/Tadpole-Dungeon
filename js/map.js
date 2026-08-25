@@ -1,6 +1,7 @@
 import {
   GRID_W, GRID_H, ROOM_W, ROOM_H,
-  DOOR_MIN, DOOR_MAX, CROSS_MIN, CROSS_MAX, PORTAL_PAIRS
+  DOOR_MIN, DOOR_MAX, CROSS_MIN, CROSS_MAX, PORTAL_PAIRS,
+  PORTAL_CLEAR, DOOR_APRON, MIN_ROOMS, MAX_ROOMS
 } from './config.js';
 import { mulberry32 } from './rng.js';
 
@@ -20,6 +21,11 @@ export const OPP = { n: 's', s: 'n', e: 'w', w: 'e' };
 
 // Distinct from the pond's blues and greens so a portal never reads as water.
 export const PORTAL_COLORS = ['#7de8ff', '#c69bff', '#ffd48a', '#a4ff8a'];
+
+// Doorways sit mid-wall, and portals sit dead centre of their room.
+export const DOOR_CENTER = Math.floor((DOOR_MIN + DOOR_MAX) / 2);
+export const CENTER_X = Math.floor(ROOM_W / 2);
+export const CENTER_Y = Math.floor(ROOM_H / 2);
 
 const slot = (rx, ry) => ry * GRID_W + rx;
 const edgeKey = (a, b) => (a < b ? a + ':' + b : b + ':' + a);
@@ -60,7 +66,7 @@ export class Dungeon {
 
     // --- 1. grow a connected blob of room slots -----------------------------
     const used = new Array(GRID_W * GRID_H).fill(false);
-    const target = 10 + ri(6); // 10..15 rooms, so the 5x5 lattice keeps gaps
+    const target = MIN_ROOMS + ri(MAX_ROOMS - MIN_ROOMS + 1); // 10..15, leaving gaps in the 5x5 lattice
     let rx = ri(GRID_W);
     let ry = ri(GRID_H);
     used[slot(rx, ry)] = true;
@@ -117,7 +123,7 @@ export class Dungeon {
     }
     this.roomList = this.rooms.filter(Boolean);
 
-    // --- 4. carve walls, doorways and obstacles -----------------------------
+    // --- 4. carve walls and doorways ----------------------------------------
     for (const room of this.roomList) {
       const t = room.tiles;
       for (let y = 0; y < ROOM_H; y++) {
@@ -132,26 +138,14 @@ export class Dungeon {
         if (room.doors.w) t[d * ROOM_W + 0] = T_FLOOR;
         if (room.doors.e) t[d * ROOM_W + (ROOM_W - 1)] = T_FLOOR;
       }
-
-      const blobs = 4 + ri(5);
-      for (let b = 0; b < blobs; b++) {
-        let bx = 2 + ri(ROOM_W - 4);
-        let by = 2 + ri(ROOM_H - 4);
-        const size = 1 + ri(4);
-        for (let s = 0; s < size; s++) {
-          if (this._obstacleOk(bx, by)) t[by * ROOM_W + bx] = T_OBST;
-          const v = DIR_VEC[DIR_LIST[ri(4)]];
-          bx = Math.min(ROOM_W - 3, Math.max(2, bx + v.dx));
-          by = Math.min(ROOM_H - 3, Math.max(2, by + v.dy));
-        }
-      }
+      room.portalTiles = [];
     }
 
-    // --- 5. portals: 2 pairs, each pair as far apart as the map allows ------
+    // --- 5. portals: dead centre of their room, pairs as far apart as the
+    //        map allows. Placed before the rocks so the rocks can avoid them.
     const available = this.roomList.slice();
     for (let p = 0; p < PORTAL_PAIRS && available.length >= 2; p++) {
-      const aIdx = ri(available.length);
-      const a = available.splice(aIdx, 1)[0];
+      const a = available.splice(ri(available.length), 1)[0];
       let best = 0;
       let bestD = -1;
       for (let i = 0; i < available.length; i++) {
@@ -159,34 +153,59 @@ export class Dungeon {
         if (d > bestD) { bestD = d; best = i; }
       }
       const b = available.splice(best, 1)[0];
-      const pa = this._freeTile(a, rnd);
-      const pb = this._freeTile(b, rnd);
-      if (!pa || !pb) continue;
-      a.tiles[pa.y * ROOM_W + pa.x] = T_PORTAL;
-      b.tiles[pb.y * ROOM_W + pb.x] = T_PORTAL;
-      const color = PORTAL_COLORS[p % PORTAL_COLORS.length];
-      const endA = { r: a.index, x: pa.x, y: pa.y };
-      const endB = { r: b.index, x: pb.x, y: pb.y };
-      this.portals.push({ a: endA, b: endB, color });
+      const endA = { r: a.index, x: CENTER_X, y: CENTER_Y };
+      const endB = { r: b.index, x: CENTER_X, y: CENTER_Y };
+      a.tiles[endA.y * ROOM_W + endA.x] = T_PORTAL;
+      b.tiles[endB.y * ROOM_W + endB.x] = T_PORTAL;
+      a.portalTiles.push({ x: endA.x, y: endA.y });
+      b.portalTiles.push({ x: endB.x, y: endB.y });
+      this.portals.push({ a: endA, b: endB, color: PORTAL_COLORS[p % PORTAL_COLORS.length] });
       this._portalAt.set(`${endA.r},${endA.x},${endA.y}`, endB);
       this._portalAt.set(`${endB.r},${endB.x},${endB.y}`, endA);
     }
-  }
 
-  _obstacleOk(x, y) {
-    const inCross = (x >= CROSS_MIN && x <= CROSS_MAX) || (y >= CROSS_MIN && y <= CROSS_MAX);
-    return !inCross;
-  }
-
-  _freeTile(room, rnd) {
-    for (let i = 0; i < 400; i++) {
-      const x = 3 + Math.floor(rnd() * (ROOM_W - 6));
-      const y = 3 + Math.floor(rnd() * (ROOM_H - 6));
-      if (room.tiles[y * ROOM_W + x] !== T_FLOOR) continue;
-      if (!this._obstacleOk(x, y)) continue; // keep the door corridors clean
-      return { x, y };
+    // --- 6. rocks, kept clear of corridors, doorways and portal exits -------
+    for (const room of this.roomList) {
+      const t = room.tiles;
+      const blobs = 6 + ri(5);
+      for (let b = 0; b < blobs; b++) {
+        let bx = 2 + ri(ROOM_W - 4);
+        let by = 2 + ri(ROOM_H - 4);
+        const size = 1 + ri(4);
+        for (let s = 0; s < size; s++) {
+          if (this._obstacleOk(room, bx, by) && t[by * ROOM_W + bx] === T_FLOOR) {
+            t[by * ROOM_W + bx] = T_OBST;
+          }
+          const v = DIR_VEC[DIR_LIST[ri(4)]];
+          bx = Math.min(ROOM_W - 3, Math.max(2, bx + v.dx));
+          by = Math.min(ROOM_H - 3, Math.max(2, by + v.dy));
+        }
+      }
     }
-    return null;
+  }
+
+  /** Whether a rock is allowed on this tile of this room. */
+  _obstacleOk(room, x, y) {
+    // the central cross, so every door links to every other door
+    if ((x >= CROSS_MIN && x <= CROSS_MAX) || (y >= CROSS_MIN && y <= CROSS_MAX)) return false;
+
+    // an 8x8 apron just inside each doorway
+    const half = Math.floor(DOOR_APRON / 2);
+    const lo = DOOR_CENTER - half;
+    const hi = DOOR_CENTER + half - 1;
+    const across = (v) => v >= lo && v <= hi;
+    if (room.doors.n && across(x) && y >= 1 && y <= DOOR_APRON) return false;
+    if (room.doors.s && across(x) && y >= ROOM_H - 1 - DOOR_APRON && y <= ROOM_H - 2) return false;
+    if (room.doors.w && across(y) && x >= 1 && x <= DOOR_APRON) return false;
+    if (room.doors.e && across(y) && x >= ROOM_W - 1 - DOOR_APRON && x <= ROOM_W - 2) return false;
+
+    // ten clear tiles straight out of a portal in every direction, so you
+    // never come out of one and run headlong into a rock
+    for (const pt of room.portalTiles) {
+      if (x === pt.x && Math.abs(y - pt.y) <= PORTAL_CLEAR) return false;
+      if (y === pt.y && Math.abs(x - pt.x) <= PORTAL_CLEAR) return false;
+    }
+    return true;
   }
 }
 

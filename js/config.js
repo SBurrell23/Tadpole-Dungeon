@@ -20,6 +20,14 @@ export const DOOR_MAX = 17;
 export const CROSS_MIN = 14;
 export const CROSS_MAX = 18;
 
+// Rock-free breathing room, so you never arrive somewhere and immediately die.
+export const PORTAL_CLEAR = 10; // tiles N/S/E/W of every portal
+export const DOOR_APRON = 8;    // 8x8 square inside every doorway
+
+// Rooms per dungeon, inclusive.
+export const MIN_ROOMS = 10;
+export const MAX_ROOMS = 15;
+
 export const TICK_MS = 87;       // one snake step (50% faster than the original 130)
 export const FLY_COUNT = 3;      // flies alive on the map at any time
 export const PORTAL_PAIRS = 2;   // 2 sets of portals per map
