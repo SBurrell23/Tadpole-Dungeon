@@ -19,8 +19,9 @@ export const DIR_VEC = {
 };
 export const OPP = { n: 's', s: 'n', e: 'w', w: 'e' };
 
-// Distinct from the pond's blues and greens so a portal never reads as water.
-export const PORTAL_COLORS = ['#7de8ff', '#c69bff', '#ffd48a', '#a4ff8a'];
+// Sage and cream: the two lightest notes in the palette, so a portal reads as
+// a way out without stealing the lantern amber reserved for flies.
+export const PORTAL_COLORS = ['#7FB08A', '#E8DCC0', '#8FC9BE', '#A8C46A'];
 
 // Doorways sit mid-wall, and portals sit dead centre of their room.
 export const DOOR_CENTER = Math.floor((DOOR_MIN + DOOR_MAX) / 2);

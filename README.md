@@ -45,6 +45,19 @@ score = 50 per fly eaten
 Score belongs to your current life only — dying resets you to zero, so a long
 survivor at the top of the leaderboard has genuinely stayed alive.
 
+### Look and feel
+
+The game wears **"Silt & Lantern"**, direction 1A from the
+[Tadpole Depths colour & type study](https://claude.ai/design/p/9f9c1fa9-643f-4238-a19e-15ced8ddfe3f):
+Baloo 2 over Nunito Sans on muted blue-green — `#0E2A2E`, `#12403C`, `#2E6B5E`,
+`#7FB08A`, `#E8DCC0`.
+
+Lantern amber `#D98E4A` is the palette's only warm note, so the game spends it
+the way the study prescribes — on things you act on. Flies wear it, and so do
+the primary button and the host badge. Nothing decorative is allowed to use it.
+Hazard marks use a darkened cousin, `#B5603F`, so a rock reads as dangerous
+without competing with the objective.
+
 ### Audio
 
 The background track loops from `assets/`, and the effects (eating, dying,

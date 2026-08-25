@@ -99,14 +99,14 @@ function drawTadpole(ctx, s, roomIndex, ts, px, py) {
 
   const v = DIR_VEC[s.dir] || DIR_VEC.e;
   const ex = ts * 0.2;
-  ctx.fillStyle = '#06171c';
+  ctx.fillStyle = '#0E2A2E';
   ctx.beginPath();
   ctx.arc(hx + v.dx * ex - v.dy * ex * 0.85, hy + v.dy * ex + v.dx * ex * 0.85, ts * 0.12, 0, Math.PI * 2);
   ctx.arc(hx + v.dx * ex + v.dy * ex * 0.85, hy + v.dy * ex - v.dx * ex * 0.85, ts * 0.12, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.fillStyle = 'rgba(226,247,244,0.95)';
-  ctx.font = `600 ${Math.max(9, Math.floor(ts * 0.85))}px system-ui, sans-serif`;
+  ctx.fillStyle = 'rgba(232,220,192,0.95)';
+  ctx.font = `700 ${Math.max(9, Math.floor(ts * 0.9))}px 'Baloo 2', ui-rounded, system-ui, sans-serif`;
   ctx.textAlign = 'center';
   ctx.fillText(s.name, hx, hy - ts * 1.05);
   ctx.textAlign = 'left';
@@ -141,7 +141,7 @@ function drawDeath(ctx, fx, ts, px, py, now) {
     if (life >= 1) continue;
     const d = ease * p.speed * ts;
     ctx.globalAlpha = 1 - life;
-    ctx.fillStyle = p.pale ? '#e4f8f2' : fx.color;
+    ctx.fillStyle = p.pale ? '#E8DCC0' : fx.color;
     ctx.beginPath();
     ctx.arc(hx + Math.cos(p.angle) * d, hy + Math.sin(p.angle) * d, ts * 0.17 * (1 - life * 0.65), 0, Math.PI * 2);
     ctx.fill();
@@ -166,13 +166,13 @@ export function drawRoom(ctx, canvas, dungeon, roomIndex, snakes, flies, myId, n
 
   // still, deep water
   const grad = ctx.createLinearGradient(ox, oy, ox, oy + ts * ROOM_H);
-  grad.addColorStop(0, '#0b2f38');
-  grad.addColorStop(0.55, '#082630');
-  grad.addColorStop(1, '#05191f');
+  grad.addColorStop(0, '#0f2f31');
+  grad.addColorStop(0.55, '#0b2427');
+  grad.addColorStop(1, '#07181b');
   ctx.fillStyle = grad;
   ctx.fillRect(ox, oy, ts * ROOM_W, ts * ROOM_H);
 
-  ctx.strokeStyle = 'rgba(150,230,220,0.035)';
+  ctx.strokeStyle = 'rgba(127,176,138,0.045)';
   ctx.lineWidth = 1;
   ctx.beginPath();
   for (let x = 0; x <= ROOM_W; x++) { ctx.moveTo(px(x) + 0.5, py(0)); ctx.lineTo(px(x) + 0.5, py(ROOM_H)); }
@@ -184,18 +184,18 @@ export function drawRoom(ctx, canvas, dungeon, roomIndex, snakes, flies, myId, n
       const t = room.tiles[y * ROOM_W + x];
       if (t === T_WALL) {
         const n = tileNoise(roomIndex, x, y);
-        ctx.fillStyle = n > 0.6 ? '#1c4a52' : n > 0.3 ? '#1a444d' : '#173d46';
+        ctx.fillStyle = n > 0.6 ? '#245a50' : n > 0.3 ? '#20524a' : '#1c4a44';
         ctx.fillRect(px(x), py(y), ts, ts);
-        ctx.fillStyle = 'rgba(160,240,225,0.06)';
+        ctx.fillStyle = 'rgba(127,176,138,0.10)';
         ctx.fillRect(px(x), py(y), ts, Math.max(1, ts * 0.16));
-        ctx.fillStyle = 'rgba(0,0,0,0.18)';
+        ctx.fillStyle = 'rgba(7,22,26,0.30)';
         ctx.fillRect(px(x), py(y) + ts - Math.max(1, ts * 0.14), ts, Math.max(1, ts * 0.14));
       } else if (t === T_OBST) {
         // a mossy rock, still marked with an X so it reads as lethal
         const n = tileNoise(roomIndex, x, y);
         const cx = px(x) + ts / 2;
         const cy = py(y) + ts / 2;
-        ctx.fillStyle = n > 0.5 ? '#4a5f66' : '#42565d';
+        ctx.fillStyle = n > 0.5 ? '#3c6058' : '#35564f';
         ctx.beginPath();
         ctx.moveTo(cx - ts * (0.40 + n * 0.06), cy + ts * 0.34);
         ctx.lineTo(cx - ts * 0.30, cy - ts * (0.24 + n * 0.10));
@@ -204,11 +204,11 @@ export function drawRoom(ctx, canvas, dungeon, roomIndex, snakes, flies, myId, n
         ctx.lineTo(cx + ts * 0.28, cy + ts * 0.36);
         ctx.closePath();
         ctx.fill();
-        ctx.fillStyle = 'rgba(190,235,215,0.10)';   // damp highlight
+        ctx.fillStyle = 'rgba(232,220,192,0.11)';   // damp highlight
         ctx.beginPath();
         ctx.ellipse(cx - ts * 0.10, cy - ts * 0.16, ts * 0.16, ts * 0.09, -0.5, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = 'rgba(255,150,150,0.85)';
+        ctx.strokeStyle = 'rgba(181,96,63,0.95)';
         ctx.lineWidth = Math.max(1, ts * 0.11);
         ctx.beginPath();
         ctx.moveTo(cx - ts * 0.18, cy - ts * 0.18);
@@ -248,16 +248,16 @@ export function drawRoom(ctx, canvas, dungeon, roomIndex, snakes, flies, myId, n
     const cx = px(f.x) + ts / 2;
     const cy = py(f.y) + ts / 2;
     const bob = Math.sin(now / 150 + f.x) * ts * 0.08;
-    ctx.fillStyle = 'rgba(220,255,250,0.45)';
+    ctx.fillStyle = 'rgba(232,220,192,0.40)';
     ctx.beginPath();
     ctx.ellipse(cx - ts * 0.22, cy + bob - ts * 0.1, ts * 0.2, ts * 0.11, -0.5, 0, Math.PI * 2);
     ctx.ellipse(cx + ts * 0.22, cy + bob - ts * 0.1, ts * 0.2, ts * 0.11, 0.5, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#f7f3a0';
+    ctx.fillStyle = '#D98E4A';
     ctx.beginPath();
     ctx.arc(cx, cy + bob, ts * 0.28, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#26301a';
+    ctx.fillStyle = '#3d2410';
     ctx.beginPath();
     ctx.arc(cx + ts * 0.1, cy + bob - ts * 0.06, ts * 0.07, 0, Math.PI * 2);
     ctx.fill();
@@ -282,8 +282,8 @@ export function drawRoom(ctx, canvas, dungeon, roomIndex, snakes, flies, myId, n
     const cx = ox + (ts * ROOM_W) / 2;
     const cy = oy + (ts * ROOM_H) / 2;
     const g = ctx.createRadialGradient(cx, cy, ts * 4, cx, cy, ts * ROOM_W * 0.75);
-    g.addColorStop(0, 'rgba(255,60,80,0)');
-    g.addColorStop(1, `rgba(255,60,80,${(1 - t) * 0.5})`);
+    g.addColorStop(0, 'rgba(181,96,63,0)');
+    g.addColorStop(1, `rgba(181,96,63,${(1 - t) * 0.55})`);
     ctx.fillStyle = g;
     ctx.fillRect(ox, oy, ts * ROOM_W, ts * ROOM_H);
   }
@@ -311,13 +311,13 @@ export function drawMinimap(ctx, canvas, dungeon, roomIndex, snakes, flies, myId
     const x = ox + room.rx * cell + pad;
     const y = oy + room.ry * cell + pad;
     const size = cell - pad * 2;
-    ctx.fillStyle = room.index === roomIndex ? '#2c7d74' : '#12333c';
+    ctx.fillStyle = room.index === roomIndex ? '#2E6B5E' : '#12403C';
     ctx.fillRect(x, y, size, size);
-    ctx.strokeStyle = room.index === roomIndex ? '#8ff0d8' : '#245b64';
+    ctx.strokeStyle = room.index === roomIndex ? '#7FB08A' : '#1d4a4a';
     ctx.lineWidth = 1;
     ctx.strokeRect(x + 0.5, y + 0.5, size - 1, size - 1);
 
-    ctx.strokeStyle = '#245b64';
+    ctx.strokeStyle = '#2E6B5E';
     ctx.lineWidth = Math.max(1, pad * 0.8);
     const mx = x + size / 2;
     const my = y + size / 2;
@@ -337,7 +337,7 @@ export function drawMinimap(ctx, canvas, dungeon, roomIndex, snakes, flies, myId
       ctx.lineCap = 'butt';
     }
     if (flyRooms.has(room.index)) {
-      ctx.fillStyle = '#f7f3a0';
+      ctx.fillStyle = '#D98E4A';
       starPath(ctx, x + size * 0.26, y + size * 0.26, size * 0.2, size * 0.085);
       ctx.fill();
     }
@@ -354,7 +354,7 @@ export function drawMinimap(ctx, canvas, dungeon, roomIndex, snakes, flies, myId
     ctx.arc(x, y, cell * 0.13, 0, Math.PI * 2);
     ctx.fill();
     if (s.id === myId) {
-      ctx.strokeStyle = '#fff';
+      ctx.strokeStyle = '#E8DCC0';
       ctx.lineWidth = 1.5;
       ctx.stroke();
     }
