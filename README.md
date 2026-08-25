@@ -4,7 +4,7 @@ A peer-to-peer multiplayer snake game set in a randomly generated dungeon. No
 game server, no build step — just static files and [PeerJS](https://peerjs.com)
 for WebRTC data channels.
 
-**Play:** https://sburrell23.github.io/tadpole-dungeon/
+**Play:** https://sburrell23.github.io/Tadpole-Dungeon/
 
 ## How it plays
 
