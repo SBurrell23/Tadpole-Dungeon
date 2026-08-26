@@ -28,6 +28,12 @@ you.
   respawn a few seconds later starting from zero, always with at least 15 clear
   tiles ahead of you so you never appear facing a rock.
 
+The world steps one whole tile at a time, but the drawing does not: each
+segment slides from where it was to where it is now across the tick, so a
+tadpole reads as swimming rather than blinking between squares. That is purely
+cosmetic — collisions and scoring still happen on whole tiles, so what you see
+never disagrees with what the host decides.
+
 The dungeon is a lattice of rooms with gaps in it, dug fresh every time a new
 host takes over. Every room that exists is reachable from every other one, and
 you only ever see the room you are in, Binding-of-Isaac style. Your tail keeps
@@ -106,6 +112,7 @@ that shows the `HOST` badge and watch another take over.
 | `js/map.js` | Seeded dungeon generation — rooms, doors, obstacles, portals |
 | `js/game.js` | The authoritative simulation: movement, collisions, scoring |
 | `js/net.js` | PeerJS plumbing, heartbeats, host election |
+| `js/interp.js` | Slides tadpoles between ticks so movement looks smooth |
 | `js/render.js` | Canvas drawing for the room view and the minimap |
 | `js/audio.js` | Looping music plus runtime-synthesised chip sounds |
 | `js/main.js` | Lobby, input, host tick loop, leaderboard |

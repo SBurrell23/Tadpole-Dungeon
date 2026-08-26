@@ -111,10 +111,13 @@ function drawBody(ctx, segs, roomIndex, ts, px, py, color, scale = 1) {
     ctx.fill();
 
     // Bridge to the next segment, but only when it is genuinely adjacent —
-    // after a portal jump consecutive segments are rooms apart.
+    // after a portal jump consecutive segments are rooms apart. Positions
+    // arrive part-way between tiles once the renderer interpolates them, so
+    // this is a distance test rather than an equality one: two neighbouring
+    // segments are never more than one tile apart, however far a tick has run.
     const nxt = segs[i + 1];
     if (!nxt || nxt.r !== roomIndex) continue;
-    if (Math.abs(nxt.x - seg.x) + Math.abs(nxt.y - seg.y) !== 1) continue;
+    if (Math.abs(nxt.x - seg.x) + Math.abs(nxt.y - seg.y) > 1.2) continue;
     const x2 = cx(nxt);
     const y2 = cy(nxt);
     const r2 = radius(i + 1);

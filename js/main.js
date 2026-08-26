@@ -5,6 +5,7 @@ import { Net } from './net.js';
 import { drawRoom, drawMinimap } from './render.js';
 import { randomSeed } from './rng.js';
 import { AudioKit } from './audio.js';
+import { slideSnakes } from './interp.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -113,6 +114,9 @@ let viewRoom = null;
 let tickTimer = null;
 let toastUntil = 0;
 let deathFx = [];  // short-lived pop animations, drawn over the room
+let prevSnakes = [];       // the tick before last, to slide out of
+let stateAt = 0;           // when the newest tick landed
+let tickGap = TICK_MS;     // measured spacing between ticks, for the slide
 // last frame of our own tadpole, for working out which sound to play
 let prevSelf = { alive: false, len: START_LEN, kills: 0, head: null };
 
@@ -225,6 +229,15 @@ function applyState(state) {
   latest = state;
   hostId = state.host;
   const before = new Map(snakes.map((s) => [s.id, s]));
+  // Time the gap between ticks rather than trusting TICK_MS: a guest sees the
+  // host's ticks through the network, and they do not arrive evenly.
+  const arrived = performance.now();
+  if (stateAt) {
+    const measured = arrived - stateAt;
+    if (measured > 20 && measured < 400) tickGap = tickGap * 0.75 + measured * 0.25;
+  }
+  stateAt = arrived;
+  prevSnakes = [...before.values()];
   snakes = inflate(state);
   for (const s of snakes) {
     const was = before.get(s.id);
@@ -238,6 +251,11 @@ function applyState(state) {
 
   if (me) reactTo(me);
   renderBoard();
+}
+
+/** How far through the current tick we are, for the render-side slide. */
+function slideAlpha(now) {
+  return Math.max(0, Math.min(1, (now - stateAt) / tickGap));
 }
 
 /** Turn the change in our own tadpole into toasts and sound effects. */
@@ -406,8 +424,9 @@ function frame(now) {
   }
   if (dungeon && viewRoom != null && latest) {
     const flies = latest.flies.map((f) => ({ r: f[0], x: f[1], y: f[2] }));
-    drawRoom(ctx, canvas, dungeon, viewRoom, snakes, flies, myId, now, deathFx);
-    drawMinimap(mctx, mini, dungeon, viewRoom, snakes, flies, myId);
+    const drawn = slideSnakes(prevSnakes, snakes, dungeon, slideAlpha(now));
+    drawRoom(ctx, canvas, dungeon, viewRoom, drawn, flies, myId, now, deathFx);
+    drawMinimap(mctx, mini, dungeon, viewRoom, drawn, flies, myId);
     const me = snakes.find((s) => s.id === myId);
     $('#len-readout').textContent = me && me.alive ? me.len : START_LEN;
     $('#score-readout').textContent = me ? me.score : 0;
@@ -426,6 +445,8 @@ window.__td = {
   get game() { return game; },
   get snakes() { return snakes; },
   get deathFx() { return deathFx; },
+  slideAlpha,
+  get prevSnakes() { return prevSnakes; },
   get dungeon() { return dungeon; },
   get me() { return snakes.find((s) => s.id === myId); }
 };
