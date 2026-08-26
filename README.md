@@ -17,11 +17,11 @@ straight back to Up without having to press it again. Steering is queued a
 couple of ticks deep, so a tap too quick to survive a single tick still turns
 you.
 
-- Eat a **fly** and you grow one segment longer. Three flies are on the map at
-  all times; the minimap marks their rooms with a star.
+- Eat a **fly** and you grow **three** segments longer. Three flies are on the
+  map at all times; the minimap marks their rooms with a star.
 - **Walls, rocks and tails kill you** — your own tail included.
 - Two tadpoles that meet **head-on both pop**.
-- Somebody swimming into *your* tail is worth **300 points**.
+- Somebody swimming into *your* tail is worth **300 points and 5 segments**.
 - **Portals** come in two pairs per map and fling you to the far side of the
   dungeon. The minimap marks their rooms with a swirl in the pair's colour.
 - Death wipes your score, with a pop you can see from across the room. You
@@ -47,6 +47,9 @@ score = 50 per fly eaten
       +  1 per second spent alive in the pond
       + 300 per tadpole killed by your tail
 ```
+
+Score counts flies rather than segments, so how fast tadpoles grow can be tuned
+without quietly changing what a fly is worth on the leaderboard.
 
 Score belongs to your current life only — dying resets you to zero, so a long
 survivor at the top of the leaderboard has genuinely stayed alive.

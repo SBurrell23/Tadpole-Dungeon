@@ -118,7 +118,7 @@ let prevSnakes = [];       // the tick before last, to slide out of
 let stateAt = 0;           // when the newest tick landed
 let tickGap = TICK_MS;     // measured spacing between ticks, for the slide
 // last frame of our own tadpole, for working out which sound to play
-let prevSelf = { alive: false, len: START_LEN, kills: 0, head: null };
+let prevSelf = { alive: false, fliesEaten: 0, kills: 0, head: null };
 
 /**
  * Somebody just died. The host has already wiped their segments, so the
@@ -265,10 +265,11 @@ function reactTo(me) {
     if (!prevSelf.alive) {
       audio.play('spawn');
     } else {
-      if (me.len > prevSelf.len) audio.play('eat');
+      // driven by flies rather than length: a tail kill also makes you longer
+      if (me.fliesEaten > prevSelf.fliesEaten) audio.play('eat');
       if (me.kills > prevSelf.kills) {
         audio.play('kill');
-        showToast('Tail kill! +300', 1600);
+        showToast('Tail kill! +300 and +5 length', 1800);
       }
       if (head && prevSelf.head && dungeon) {
         const onPortal = dungeon.tile(head.r, head.x, head.y) === T_PORTAL;
@@ -283,7 +284,7 @@ function reactTo(me) {
   }
   prevSelf = {
     alive: me.alive,
-    len: me.len,
+    fliesEaten: me.fliesEaten,
     kills: me.kills,
     head: head ? { r: head.r, x: head.x, y: head.y } : null
   };

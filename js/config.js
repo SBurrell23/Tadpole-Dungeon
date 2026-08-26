@@ -45,6 +45,11 @@ export const MAX_QUEUED_INPUTS = 2;
 export const GROWTH_POINTS = 50;  // per fly eaten
 export const KILL_POINTS = 300;   // for killing another tadpole with your tail
 
+// How much longer you actually get. Kept separate from the points above so
+// changing how fast tadpoles grow never quietly changes what a fly is worth.
+export const GROW_PER_FLY = 3;
+export const GROW_PER_KILL = 5;
+
 /*
  * Tadpole colours: bright enough to pop off the dark water and spread right
  * around the wheel so a crowded pond stays readable. None of them is the exact

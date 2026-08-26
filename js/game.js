@@ -1,6 +1,6 @@
 import {
   ROOM_W, ROOM_H, FLY_COUNT, START_LEN, RESPAWN_MS, GROWTH_POINTS, KILL_POINTS,
-  SPAWN_CLEARANCE, MAX_QUEUED_INPUTS
+  SPAWN_CLEARANCE, MAX_QUEUED_INPUTS, GROW_PER_FLY, GROW_PER_KILL
 } from './config.js';
 import {
   generateDungeon, DIR_VEC, DIR_LIST, OPP, T_WALL, T_OBST, T_PORTAL
@@ -29,6 +29,7 @@ export class Game {
       s.deaths = 0;
       s.kills = 0;
       s.killPoints = 0;
+      s.fliesEaten = 0;
       s.alive = false;
       s.segs = [];
       s.deadUntil = now;
@@ -51,7 +52,7 @@ export class Game {
       id, name, color,
       segs: [], dir: 'e', inputs: [],
       len: START_LEN, alive: false,
-      deaths: 0, kills: 0, killPoints: 0,
+      deaths: 0, kills: 0, killPoints: 0, fliesEaten: 0,
       spawnAt: Date.now(), deadUntil: 0
     };
     this.snakes.set(id, s);
@@ -80,12 +81,15 @@ export class Game {
     if (s.inputs.length > MAX_QUEUED_INPUTS) s.inputs.shift();
   }
 
-  /** Score is earned per life and lost entirely on death. */
+  /**
+   * Score is earned per life and lost entirely on death. It counts flies
+   * rather than segments, so how fast a tadpole grows can be tuned without
+   * changing what the leaderboard says a fly is worth.
+   */
   score(s, now) {
     if (!s.alive) return 0;
-    const grown = Math.max(0, s.len - START_LEN);
     const secs = Math.max(0, Math.floor((now - s.spawnAt) / 1000));
-    return grown * GROWTH_POINTS + secs + s.killPoints;
+    return s.fliesEaten * GROWTH_POINTS + secs + s.killPoints;
   }
 
   occupied() {
@@ -185,7 +189,8 @@ export class Game {
     s.len = START_LEN;
     s.alive = true;
     s.spawnAt = now;
-    s.killPoints = 0; // a fresh life starts from nothing
+    s.killPoints = 0;  // a fresh life starts from nothing
+    s.fliesEaten = 0;
   }
 
   kill(s, now) {
@@ -244,7 +249,8 @@ export class Game {
       const fi = this.flies.findIndex((f) => f.r === h.r && f.x === h.x && f.y === h.y);
       if (fi >= 0) {
         this.flies.splice(fi, 1);
-        s.len++;
+        s.len += GROW_PER_FLY;
+        s.fliesEaten++;
         this.spawnFly();
       }
       s.segs.unshift(h);
@@ -282,6 +288,7 @@ export class Game {
       if (killer && killer.alive) { // no reward if you died in the same tick
         killer.kills++;
         killer.killPoints += KILL_POINTS;
+        killer.len += GROW_PER_KILL;
       }
     }
     for (const s of this.snakes.values()) {
@@ -306,7 +313,8 @@ export class Game {
         sc: this.score(s, now),
         tp: s.alive ? now - s.spawnAt : 0,
         dt: s.deaths,
-        k: s.kills
+        k: s.kills,
+        fe: s.fliesEaten
       });
     }
     const flies = this.flies.map((f) => [f.r, f.x, f.y]);
@@ -323,7 +331,8 @@ export function inflate(state) {
     }
     return {
       id: s.id, name: s.n, color: s.c, dir: s.d, alive: s.a,
-      len: s.l, score: s.sc, timeInPond: s.tp, deaths: s.dt, kills: s.k, segs
+      len: s.l, score: s.sc, timeInPond: s.tp, deaths: s.dt, kills: s.k,
+      fliesEaten: s.fe, segs
     };
   });
 }
