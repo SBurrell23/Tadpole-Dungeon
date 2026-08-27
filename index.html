@@ -25,7 +25,10 @@
     <div id="swatches"></div>
 
     <p id="lobby-error"></p>
-    <button id="play-btn" type="button">Enter the Pond</button>
+    <div class="button-row">
+      <button id="play-btn" type="button">Enter the Pond</button>
+      <button id="lobby-audio-btn" class="btn-secondary" type="button">Audio</button>
+    </div>
 
     <ul class="rules">
       <li><b>Arrows</b> or <b>WASD</b> to steer &mdash; you never stop swimming</li>
@@ -46,6 +49,7 @@
       <div class="statusline">
         <span id="status">Not connected</span>
         <span id="role" class="role">&mdash;</span>
+        <button id="audio-btn" class="mini-btn" type="button">&#9834; Audio</button>
       </div>
     </header>
 
@@ -63,18 +67,6 @@
     <div class="panel readouts">
       <div><span class="k">Length</span><span id="len-readout" class="v">4</span></div>
       <div><span class="k">Score</span><span id="score-readout" class="v">0</span></div>
-    </div>
-
-    <div class="panel audio-card">
-      <div class="card-title">Audio</div>
-      <label class="slider-row" for="music-vol">
-        <span class="slider-label">Music<span id="music-val" class="slider-val">45%</span></span>
-        <input id="music-vol" type="range" min="0" max="100" value="45">
-      </label>
-      <label class="slider-row" for="fx-vol">
-        <span class="slider-label">Effects<span id="fx-val" class="slider-val">60%</span></span>
-        <input id="fx-vol" type="range" min="0" max="100" value="60">
-      </label>
     </div>
 
   </aside>
@@ -108,6 +100,25 @@
     </div>
   </aside>
 </main>
+
+<dialog id="audio-dialog" aria-labelledby="audio-dialog-title">
+  <div class="dialog-head">
+    <h2 id="audio-dialog-title">Audio</h2>
+    <button id="audio-close" class="dialog-close" type="button" aria-label="Close">&times;</button>
+  </div>
+
+  <label class="slider-row" for="music-vol">
+    <span class="slider-label">Music<span id="music-val" class="slider-val">45%</span></span>
+    <input id="music-vol" type="range" min="0" max="100" value="45">
+  </label>
+  <label class="slider-row" for="fx-vol">
+    <span class="slider-label">Effects<span id="fx-val" class="slider-val">60%</span></span>
+    <input id="fx-vol" type="range" min="0" max="100" value="60">
+  </label>
+
+  <p id="audio-live-note" class="dialog-note">The pond keeps swimming while this is open.</p>
+  <button id="audio-done" class="btn-primary" type="button">Done</button>
+</dialog>
 
 <audio id="music" src="assets/water-dungeon.mp3" loop preload="auto"></audio>
 

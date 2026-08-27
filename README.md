@@ -71,8 +71,8 @@ without competing with the objective.
 
 The background track loops from `assets/`, and the effects (eating, dying,
 portals, kills) are synthesised at runtime with the Web Audio API rather than
-shipped as files. Both have their own volume slider in the Audio card, and the
-settings persist. Browsers only allow audio to start inside a user gesture, so
+shipped as files. Both have their own volume slider in an Audio panel you can open from the
+lobby or from the status line in game, and the settings persist. Browsers only allow audio to start inside a user gesture, so
 playback begins when you hit **Enter the Pond**.
 
 ## How the networking works

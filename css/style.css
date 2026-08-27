@@ -118,6 +118,42 @@ html, body {
 
 #lobby-error { color: var(--lantern); font-size: 13px; min-height: 18px; margin: 14px 0 0; }
 
+.button-row { display: flex; gap: 8px; margin-top: 12px; }
+.button-row #play-btn { flex: 2; margin-top: 0; }
+.button-row .btn-secondary { flex: 1; }
+
+/* the secondary treatment from the 1A specimen's button pair */
+.btn-secondary {
+  font-family: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  padding: 13px 10px;
+  border-radius: 5px;
+  background: transparent;
+  border: 1px solid var(--edge);
+  color: var(--muted-2);
+  cursor: pointer;
+}
+.btn-secondary:hover { border-color: var(--sage); color: var(--cream); }
+
+/* compact opener that lives on the in-game status line */
+.mini-btn {
+  margin-left: auto;
+  padding: 3px 9px;
+  font-family: var(--text);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--muted-2);
+  background: transparent;
+  border: 1px solid var(--edge);
+  border-radius: 2px;
+  cursor: pointer;
+}
+.mini-btn:hover { border-color: var(--sage); color: var(--cream); }
+
 #play-btn {
   width: 100%;
   margin-top: 12px;
@@ -164,7 +200,7 @@ html, body {
   gap: 10px;
   min-height: 0;
 }
-/* On a very short window the rail itself scrolls, so the audio card stays
+/* On a very short window the rail itself scrolls, so the readouts stay
    reachable instead of the leaderboard being squashed to a single row. */
 #left-rail { overflow-y: auto; scrollbar-width: thin; }
 
@@ -304,14 +340,75 @@ html, body {
   color: var(--cream);
 }
 
-/* ------------------------------------------------------------------ audio */
-.slider-row { display: block; margin-bottom: 12px; }
+/* ----------------------------------------------------------- audio dialog */
+#audio-dialog {
+  width: min(360px, calc(100vw - 32px));
+  padding: 20px 22px 22px;
+  color: var(--body);
+  background: var(--depth);
+  border: 1px solid var(--hairline);
+  border-radius: 4px;
+  box-shadow: 0 28px 80px rgba(0, 0, 0, .6);
+}
+#audio-dialog::backdrop { background: rgba(4, 14, 17, .72); }
+
+.dialog-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.dialog-head h2 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--cream);
+}
+.dialog-close {
+  margin-left: auto;
+  width: 30px;
+  height: 30px;
+  font-size: 20px;
+  line-height: 1;
+  color: var(--muted-2);
+  background: transparent;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  cursor: pointer;
+}
+.dialog-close:hover { border-color: var(--sage); color: var(--cream); }
+
+.dialog-note {
+  margin: 16px 0 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.dialog-note[hidden] { display: none; }
+
+.btn-primary {
+  width: 100%;
+  margin-top: 16px;
+  padding: 11px;
+  font-family: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  color: #14322b;
+  background: var(--lantern);
+  border: 0;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.btn-primary:hover { filter: brightness(1.07); }
+
+.slider-row { display: block; margin-bottom: 16px; }
 .slider-row:last-child { margin-bottom: 0; }
 
 .slider-label {
   display: flex;
   justify-content: space-between;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: .06em;
   color: var(--muted-2);

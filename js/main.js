@@ -25,6 +25,7 @@ const toast = $('#toast');
 
 const profile = { name: '', color: COLORS[0] };
 const audio = new AudioKit($('#music'));
+const audioDialog = $('#audio-dialog');
 
 // ------------------------------------------------------------------ audio --
 function bindSlider(input, valueEl, storeKey, fallback, apply) {
@@ -44,6 +45,48 @@ function bindSlider(input, valueEl, storeKey, fallback, apply) {
 }
 bindSlider($('#music-vol'), $('#music-val'), 'td-music', 45, (v) => audio.setMusicVolume(v));
 bindSlider($('#fx-vol'), $('#fx-val'), 'td-fx', 60, (v) => audio.setFxVolume(v));
+
+// Let go of the effects slider and you hear what you just chose; without it
+// you would be setting a level you cannot hear until something happens.
+$('#fx-vol').addEventListener('change', () => audio.play('eat'));
+
+function openAudio() {
+  // A click is a user gesture, which is the only moment a browser will let
+  // audio start — so opening the panel is what makes the sliders audible.
+  audio.unlock();
+  const inGame = lobby.classList.contains('hidden');
+  $('#audio-live-note').hidden = !inGame;
+  audioDialog.showModal();
+}
+
+function closeAudio() {
+  audioDialog.close();
+}
+
+$('#lobby-audio-btn').addEventListener('click', openAudio);
+$('#audio-btn').addEventListener('click', openAudio);
+$('#audio-close').addEventListener('click', closeAudio);
+$('#audio-done').addEventListener('click', closeAudio);
+// clicking the backdrop lands on the dialog element itself
+audioDialog.addEventListener('click', (e) => { if (e.target === audioDialog) closeAudio(); });
+
+/*
+ * Whenever the dialog opens or closes, forget which keys are held: a key
+ * pressed beforehand may have had its keyup swallowed, and a stale entry would
+ * steer you somewhere you never asked to go.
+ *
+ * This watches the `open` attribute rather than listening for the close event,
+ * which does not fire reliably, and rather than polling in the render loop,
+ * which stops running whenever the page is not being drawn. Escape closes a
+ * modal natively without passing through our own close path, and this catches
+ * that too.
+ */
+let audioWasOpen = false;
+new MutationObserver(() => {
+  if (audioDialog.open === audioWasOpen) return;
+  audioWasOpen = audioDialog.open;
+  held.length = 0;
+}).observe(audioDialog, { attributes: true, attributeFilter: ['open'] });
 
 // ----------------------------------------------------------------- legend --
 function svgSwirl(cx, cy, radius, turns) {
@@ -344,6 +387,7 @@ function steer(dir) {
 
 window.addEventListener('keydown', (e) => {
   if (!lobby.classList.contains('hidden')) return;
+  if (audioDialog.open) return; // arrow keys belong to the sliders in there
   const dir = dirForKey(e);
   if (!dir) return;
   e.preventDefault();
